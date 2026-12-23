@@ -35,10 +35,12 @@ Avec une carte NVIDIA, ajoute `pip install nvidia-cublas-cu12`.
 | `transcriber.py` | Transcription au mot près → `transcription.json` |
 | `viral_brain.py` | Choix, note, teaser et mots-clés par Gemini → `clips.json` |
 | `editor.py` | Silences, suivi du visage, punch-in, sous-titres, rendu |
+| `sfx.py` | Bruitages synthétisés (`assets/sfx/`) et mixage |
 | `media.py` | Outils ffmpeg partagés |
 
 `transcriber.py`, `viral_brain.py` et `editor.py` s'utilisent aussi seuls (`--help`). Les réglages de
-style (zoom, silence, taille et position des sous-titres) sont les constantes en haut de `editor.py`.
+style (zooms, silence, sous-titres, fréquence du jaune, volume des bruitages) sont les constantes en haut de `editor.py`.
+Tu peux remplacer `whoosh.wav` et `pop.wav` par tes propres sons (WAV 16 bits, stéréo, 48 kHz).
 
 ## Bon à savoir
 

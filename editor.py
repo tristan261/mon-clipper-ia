@@ -1,10 +1,11 @@
 """Moteur de montage : 9:16 suivi du visage, jump cuts, punch-in et sous-titres animés.
 
 Déroulé pour chaque clip :
-  1. build_segments : on retire les silences -> liste de morceaux de la source à garder ;
-  2. track_faces    : trajectoire de caméra, lissée plan par plan ;
-  3. build_ass      : sous-titres calés sur la nouvelle chronologie ;
-  4. render_clip    : ffmpeg décode, Python recadre et zoome, ffmpeg incruste et encode.
+  1. build_segments  : on retire les silences -> liste de morceaux de la source à garder ;
+  2. mark_highlights : choix des mots en jaune (zoom + pop + bruitage) ;
+  3. track_faces     : trajectoire de caméra, lissée plan par plan ;
+  4. build_ass       : sous-titres calés sur la nouvelle chronologie ;
+  5. render_clip     : ffmpeg décode, Python recadre et zoome, ffmpeg incruste et encode.
 
 Utilisable seul :  python editor.py video.mp4 transcription.json clips.json -o outputs
 """
@@ -26,8 +27,9 @@ from typing import Callable, Iterator
 import cv2
 import numpy as np
 
+import sfx
 from media import ClipperError, VideoInfo, probe, run
-from viral_brain import normalize
+from viral_brain import STOPWORDS, normalize
 
 ROOT = Path(__file__).resolve().parent
 FONT_FILE = ROOT / "fonts" / "Anton-Regular.ttf"
@@ -46,8 +48,15 @@ MAX_SILENCE = 0.25  # au-delà, le silence est coupé
 CUT_PADDING = 0.06  # air conservé de chaque côté d'une coupe (s)
 MIN_SEGMENT = 0.12  # pas de morceau plus court que ça
 
-PUNCH_ZOOM = 1.12  # punch-in 112 %
+SLOW_ZOOM = 1.06  # zoom lent 100 % -> 106 % sur chaque morceau
+SLOW_ZOOM_MIN = 3.0  # un morceau très court ne parcourt qu'une partie du zoom : il reste lent
+PUNCH_ZOOM = 1.14  # punch-in 114 %
 PUNCH_IN, PUNCH_HOLD, PUNCH_OUT = 0.10, 0.70, 0.22
+
+HIGHLIGHT_EVERY = 3.5  # jamais plus de 3,5 s de parole sans mot en jaune
+SFX_DB = -18  # niveau des bruitages par rapport à la voix
+WHOOSH_SPACING = 3.0  # évite un whoosh à chaque coupe quand elles s'enchaînent
+POP_SPACING = 0.35
 
 MAX_WORDS = 3  # mots affichés en même temps
 MAX_CHARS = 18
@@ -365,6 +374,15 @@ def punch_curve(keyword_times: list[float], n_frames: int, fps: float) -> np.nda
     return 1 + (PUNCH_ZOOM - 1) * zoom
 
 
+def slow_zoom_curve(segments: list[Segment], fps: float) -> np.ndarray:
+    """Zoom avant continu, qui repart de 100 % à chaque coupe."""
+    curves = []
+    for s in segments:
+        length = max(s.count, SLOW_ZOOM_MIN * fps)
+        curves.append(1 + (SLOW_ZOOM - 1) * np.arange(s.count) / length)
+    return np.concatenate(curves)
+
+
 def crop_frame(frame: np.ndarray, center: np.ndarray, zoom: float) -> np.ndarray:
     """Recadre en 9:16 autour du visage, en précision sous-pixel (pas de tremblement)."""
     h, w = frame.shape[:2]
@@ -402,6 +420,63 @@ def _display(word: str) -> str:
     return word.upper()
 
 
+def mark_highlights(words: list[dict], keywords: set[str]) -> None:
+    """Marque « hot » les mots en jaune : les mots-clés, plus des renforts entre eux.
+
+    Un clip peut n'avoir que 5 mots-clés pour 60 s : on complète avec les mots les plus
+    forts (chiffres, mots longs) pour relancer l'œil toutes les HIGHLIGHT_EVERY secondes.
+    """
+    for w in words:
+        w["hot"] = normalize(w["word"]) in keywords
+
+    def strength(w: dict) -> tuple:
+        key = normalize(w["word"])
+        is_strong = any(c.isdigit() for c in key) or (len(key) > 3 and key not in STOPWORDS)
+        return is_strong, any(c.isdigit() for c in key), len(key)
+
+    last = words[0]["start"] if words else 0.0
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w["hot"]:
+            last = w["start"]
+        elif w["start"] - last > HIGHLIGHT_EVERY or (
+            i + 1 < len(words) and words[i + 1]["start"] - last > HIGHLIGHT_EVERY
+        ):
+            # Meilleur mot de la fenêtre, sans coller au précédent mot en jaune.
+            window = [x for x in words[: i + 1] if x["start"] >= last + 1.2 and _display(x["word"])]
+            best = max(window or [w], key=strength)
+            best["hot"] = True
+            last = best["start"]
+            i = words.index(best)
+        i += 1
+
+
+def spaced(times: list[float], gap: float) -> list[float]:
+    """Retire les instants trop proches du précédent."""
+    kept: list[float] = []
+    for t in sorted(times):
+        if not kept or t - kept[-1] >= gap:
+            kept.append(t)
+    return kept
+
+
+def sound_events(
+    words: list[dict], segments: list[Segment], fps: float
+) -> list[tuple[str, float]]:
+    """Whoosh sur les coupes (le passage teaser -> clip est prioritaire), pop sur le jaune."""
+    cuts = list(zip(segments, segments[1:], strict=False))
+    main = [b.out_first / fps for a, b in cuts if a.part != b.part]
+    others = [
+        b.out_first / fps
+        for a, b in cuts
+        if a.part == b.part and all(abs(b.out_first / fps - m) >= WHOOSH_SPACING for m in main)
+    ]
+    whooshes = main + spaced(others, WHOOSH_SPACING)
+    pops = spaced([w["start"] for w in words if w["hot"]], POP_SPACING)
+    return [("whoosh", t) for t in whooshes] + [("pop", t) for t in pops]
+
+
 def group_words(words: list[dict]) -> list[list[dict]]:
     """Groupes de 3 mots max, coupés aux fins de phrase, aux pauses et aux changements de partie."""
     groups: list[list[dict]] = []
@@ -423,8 +498,8 @@ def group_words(words: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def build_ass(words: list[dict], keywords: set[str], duration: float) -> str:
-    """Sous-titres .ass : apparition « pop », mots-clés en jaune qui rebondissent."""
+def build_ass(words: list[dict], duration: float) -> str:
+    """Sous-titres .ass : chaque groupe surgit en « pop », les mots en jaune rebondissent."""
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {OUT_W}
@@ -434,7 +509,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Pop,{FONT_NAME},{FONT_SIZE},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,9,3,2,40,40,{MARGIN_V},1
+Style: Pop,{FONT_NAME},{FONT_SIZE},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,1,0,1,10,3,2,40,40,{MARGIN_V},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -450,20 +525,25 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             continue
 
         text = " ".join(_display(w["word"]) for w in group)
-        # Marge pour le contour et le rebond des mots-clés (1,18x).
-        room = (OUT_W - 100) / 1.18
+        # Marge pour le contour et le rebond des mots-clés (1,2x).
+        room = (OUT_W - 100) / 1.2
         size = min(FONT_SIZE, int(room / max(1.0, _font().getlength(text) / 100)))
-        parts = [f"{{\\fs{size}\\fad(30,0)}}"]
+        parts = [f"{{\\fs{size}\\fad(20,0)}}"]
         for w in group:
             t0 = max(0, round((w["start"] - start) * 1000))
-            if normalize(w["word"]) in keywords:
+            # Pop du groupe : 65 % -> 108 % -> 100 % en 130 ms.
+            pop = (
+                "\\fscx65\\fscy65\\t(0,70,\\fscx108\\fscy108)\\t(70,130,\\fscx100\\fscy100)"
+            )
+            if w["hot"]:
+                t0 = max(t0, 130)  # après le pop du groupe
                 tags = (
-                    f"\\c{YELLOW}\\fscx100\\fscy100"
-                    f"\\t({t0},{t0 + 80},\\fscx118\\fscy118)"
-                    f"\\t({t0 + 80},{t0 + 200},\\fscx106\\fscy106)"
+                    f"\\c{YELLOW}{pop}"
+                    f"\\t({t0},{t0 + 70},\\fscx120\\fscy120)"
+                    f"\\t({t0 + 70},{t0 + 180},\\fscx107\\fscy107)"
                 )
             else:
-                tags = f"\\c{WHITE}\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)"
+                tags = f"\\c{WHITE}{pop}"
             parts.append(f"{{{tags}}}{_display(w['word'])} ")
         lines.append(
             f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Pop,,0,0,0,,{''.join(parts).rstrip()}"
@@ -508,12 +588,12 @@ def render_clip(
 
     parts, out_words, audio_pieces, total = [], [], [], 0
     for index, (a, b) in enumerate(bounds):
-        # Petite marge pour ne pas mordre sur la première et la dernière syllabe, sans
-        # empiéter sur les mots voisins.
+        # Marge pour ne pas mordre sur la première et la dernière syllabe (Whisper est souvent
+        # un peu court), sans empiéter sur les mots voisins.
         before = max((w["end"] for w in words if w["end"] <= a + 0.01), default=0.0)
         after = min((w["start"] for w in words if w["start"] >= b - 0.01), default=info.duration)
-        start = max(0.0, a - 0.05, min(before, a))
-        end = max(b, min(b + 0.12, after, info.duration or b + 0.12))
+        start = max(0.0, a - 0.12, min(before, a))
+        end = max(b, min(b + 0.22, after, info.duration or b + 0.22))
         n_source = max(1, round((end - start) * fps))
         length = n_source / fps
 
@@ -533,8 +613,13 @@ def render_clip(
     if not parts:
         raise ClipperError("Ce passage ne contient que du silence.")
 
-    zoom = punch_curve(
-        [w["start"] for w in out_words if normalize(w["word"]) in keywords], total, fps
+    mark_highlights(out_words, keywords)
+    timeline = [s for _, segments in parts for s in segments]
+    zoom = slow_zoom_curve(timeline, fps) * punch_curve(
+        [w["start"] for w in out_words if w["hot"]], total, fps
+    )
+    audio = sfx.mix(
+        np.concatenate(audio_pieces), sound_events(out_words, timeline, fps), SFX_DB
     )
 
     # Résolution de travail : inutile de décoder de la 4K pour sortir du 1080x1920.
@@ -547,8 +632,8 @@ def render_clip(
         # ffmpeg tourne dans ce dossier : des noms simples évitent tout échappement de chemins.
         tmp = Path(tmp_name)
         shutil.copy(FONT_FILE, tmp / FONT_FILE.name)
-        (tmp / "subs.ass").write_text(build_ass(out_words, keywords, total / fps), encoding="utf-8")
-        (tmp / "audio.raw").write_bytes(np.concatenate(audio_pieces).tobytes())
+        (tmp / "subs.ass").write_text(build_ass(out_words, total / fps), encoding="utf-8")
+        (tmp / "audio.raw").write_bytes(audio.tobytes())
         cmd = [
             "ffmpeg", "-y", "-v", "error",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{OUT_W}x{OUT_H}", "-r", f"{fps:.6f}",
