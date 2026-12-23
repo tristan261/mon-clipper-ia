@@ -9,10 +9,11 @@ import argparse
 import ctypes
 import json
 import sys
-import tempfile
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
+
+import numpy as np
 
 from media import ClipperError, probe, run
 
@@ -48,18 +49,51 @@ def _load_model(name: str, device: str):
     return WhisperModel(name, device="cpu", compute_type="int8")
 
 
-def extract_audio(video: str | Path, wav: str | Path) -> None:
-    """Extrait l'audio en WAV mono 16 kHz, calé sur le début de la vidéo."""
-    run(
-        ["ffmpeg", "-y", "-v", "error", "-i", str(video), "-map", "0:a:0", "-vn",
-         "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", str(wav)]
+def load_audio(video: str | Path) -> np.ndarray:
+    """Audio mono 16 kHz calé sur le début de la vidéo.
+
+    On décode avec ffmpeg plutôt que de laisser faster-whisper le faire : son décodeur
+    est incompatible avec les versions récentes de PyAV.
+    """
+    raw = run(
+        ["ffmpeg", "-v", "error", "-i", str(video), "-map", "0:a:0", "-vn",
+         "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
     )
+    return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
 
 
-def _transcribe_wav(wav, model_name, device, language, on_progress) -> dict:
+def _merge_words(raw_words) -> list[dict]:
+    """Convertit les mots de Whisper en recollant ceux qu'il sépare : « l » + « 'argent »,
+    « jour » + « -là », « 3 » + « ,5 »."""
+    words: list[dict] = []
+    for w in raw_words:
+        text = w.word.strip()
+        if not text:
+            continue
+        start = round(float(w.start), 3)
+        end = round(float(max(w.end, w.start + 0.02)), 3)
+        # Un vrai nouveau mot commence par une espace dans la sortie de Whisper.
+        if words and w.word[0] in "'’-,.%":
+            last = words[-1]
+            last["word"] += text
+            last["end"] = max(last["end"], end)
+            last["probability"] = min(last["probability"], round(float(w.probability), 3))
+        else:
+            words.append(
+                {
+                    "word": text,
+                    "start": start,
+                    "end": end,
+                    "probability": round(float(w.probability), 3),
+                }
+            )
+    return words
+
+
+def _transcribe_audio(audio, model_name, device, language, on_progress) -> dict:
     model = _load_model(model_name, device)
     segments_iter, info = model.transcribe(
-        str(wav),
+        audio,
         language=language,
         beam_size=5,
         word_timestamps=True,
@@ -68,16 +102,7 @@ def _transcribe_wav(wav, model_name, device, language, on_progress) -> dict:
     )
     segments, words = [], []
     for seg in segments_iter:
-        seg_words = [
-            {
-                "word": w.word.strip(),
-                "start": round(float(w.start), 3),
-                "end": round(float(max(w.end, w.start + 0.02)), 3),
-                "probability": round(float(w.probability), 3),
-            }
-            for w in seg.words or []
-            if w.word.strip()
-        ]
+        seg_words = _merge_words(seg.words or [])
         if seg_words:
             segments.append(
                 {
@@ -120,16 +145,14 @@ def transcribe(
     cpu_name = "medium" if model == "auto" else model
     name = cpu_name if device == "cpu" or model != "auto" else "large-v3"
 
-    with tempfile.TemporaryDirectory() as tmp:
-        wav = Path(tmp) / "audio.wav"
-        extract_audio(video, wav)
-        try:
-            result = _transcribe_wav(wav, name, device, language, on_progress)
-        except (RuntimeError, ValueError) as exc:
-            if device == "cpu":
-                raise
-            print(f"[transcriber] GPU inutilisable ({exc}), passage sur CPU.", file=sys.stderr)
-            result = _transcribe_wav(wav, cpu_name, "cpu", language, on_progress)
+    audio = load_audio(video)
+    try:
+        result = _transcribe_audio(audio, name, device, language, on_progress)
+    except (RuntimeError, ValueError) as exc:
+        if device == "cpu":
+            raise
+        print(f"[transcriber] GPU inutilisable ({exc}), passage sur CPU.", file=sys.stderr)
+        result = _transcribe_audio(audio, cpu_name, "cpu", language, on_progress)
 
     if not result["words"]:
         raise ClipperError("Aucune parole détectée dans cette vidéo.")
