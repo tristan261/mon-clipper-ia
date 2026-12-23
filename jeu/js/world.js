@@ -1,5 +1,5 @@
 import { THREE, Batch, rgb, rng, pick, clamp, dist, canvas, tex } from './util.js';
-import { makeTextures, applyOverrides } from './textures.js';
+import { makeTextures } from './textures.js';
 
 export const XS = [-330, -232, -140, -38, 62, 168, 270], ZS = [-300, -204, -110, 0, 98, 192, 290];
 export const RH = 8, LANE = 3.4, NX = XS.length, NZ = ZS.length;
@@ -96,12 +96,12 @@ export const lightState = (n, axis, t) => { const p = (t + (n.i * 3 + n.j * 5)) 
 
 export const world = { gates: [], lotSlots: [], curbSlots: [], blocks: [], places: {}, BX0: BX };
 
+world.uN = { value: 0 }; world.nuit = 0;
 export function buildWorld(scene) {
   const T = makeTextures(), R = rng(2024), S = o => new THREE.MeshStandardMaterial(o), vc = { vertexColors: true };
-  applyOverrides(T);
   const M = {
-    tour: S({ ...vc, ...T.tour, roughness: 1, metalness: 1, envMapIntensity: 1.1 }), verre: S({ ...vc, ...T.verre, roughness: 1, metalness: 1, envMapIntensity: 1.25 }),
-    deco: S({ ...vc, ...T.deco, roughness: 1, metalness: 1 }), maison: S({ ...vc, ...T.maison, roughness: 1, metalness: 1 }),
+    tour: S({ ...vc, ...T.tour, roughness: 1, metalness: 1, envMapIntensity: 1.35 }), verre: S({ ...vc, ...T.verre, roughness: 1, metalness: 1, envMapIntensity: 1.5 }),
+    deco: S({ ...vc, ...T.deco, roughness: 1, metalness: 1, envMapIntensity: 1.3 }), maison: S({ ...vc, ...T.maison, roughness: 1, metalness: 1, envMapIntensity: 1.3 }),
     asphalte: S({ ...T.asphalte, roughness: .82, ...vc }), trottoir: S({ ...T.trottoir, roughness: .88, ...vc }),
     sable: S({ ...T.sable, roughness: 1, ...vc }), pelouse: S({ ...T.pelouse, roughness: 1, ...vc }),
     usure: S({ map: tex(canvas(64, 64, g => { const q = g.createLinearGradient(0, 0, 64, 0); q.addColorStop(0, 'rgba(12,12,13,0)'); q.addColorStop(.5, 'rgba(12,12,13,1)'); q.addColorStop(1, 'rgba(12,12,13,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); })), transparent: true, opacity: .34, roughness: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
@@ -109,10 +109,18 @@ export function buildWorld(scene) {
     metal: S({ ...vc, roughness: .3, metalness: .7 }), panneau: S({ color: '#14324a', roughness: .12, metalness: .8 }),
   };
   // Variation à grande échelle : casse la répétition des textures et salit le bas des murs
-  for (const k of ['asphalte', 'trottoir', 'sable', 'pelouse', 'tour', 'deco', 'maison', 'uni']) M[k].onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    sh.fragmentShader = `varying vec3 vW;float mh(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-{vec2 q=vW.xz+vW.y*vec2(.7,.3);float m=mn(q*.09)*.5+mn(q*.31)*.3+mn(q*1.3)*.2;diffuseColor.rgb*=mix(.74,1.2,m);${['tour', 'deco', 'maison', 'uni'].includes(k) ? 'diffuseColor.rgb*=mix(vec3(.72,.69,.64),vec3(1.),smoothstep(.1,2.2+mn(q*.8)*2.,vW.y));' : ''}}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance*=.25+1.2*mh(floor(vW.xz/13.)+floor(vW.y/13.2));');
+  for (const k of ['asphalte', 'trottoir', 'sable', 'pelouse', 'tour', 'verre', 'deco', 'maison', 'uni']) M[k].onBeforeCompile = sh => {
+    sh.uniforms.uN = world.uN; const fac = ['tour', 'verre', 'deco', 'maison'].includes(k); sh.vertexShader = 'varying vec3 vW;varying vec3 vNg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;vNg=normalMatrix*normal;');
+    sh.fragmentShader = `varying vec3 vW;${fac ? 'varying vec3 vNg;' : ''}uniform float uN;float mh(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}\n` + `
+// Pièces simulées derrière les vitres : on suit le regard jusqu'au mur, au sol ou au meuble qu'il touche
+vec4 piece(vec3 w,vec3 N,vec2 cell){N=abs(N.x)>abs(N.z)?vec3(sign(N.x),0.,0.):vec3(0.,0.,sign(N.z));vec3 V=normalize(w-cameraPosition),T=normalize(vec3(N.z,0.,-N.x));float H=3.3,L=3.3;vec2 p=vec2(dot(w,T),w.y-.85);vec2 id=floor(p/vec2(L,H)),f=fract(p/vec2(L,H));vec3 o=vec3(f*vec2(L,H),0.),d=vec3(dot(V,T),V.y,max(-dot(V,N),.03));float e=mh(id+cell*7.3),D=3.4+e*1.4;
+vec3 t=vec3(((d.x>0.?L:0.)-o.x)/(abs(d.x)<1e-4?1e-4:d.x),((d.y>0.?H:0.)-o.y)/(abs(d.y)<1e-4?1e-4:d.y),D/d.z);float k=min(t.x,min(t.y,t.z));vec3 q=o+d*k,c;float r2=mh(id*1.7+3.1);vec3 wall=mix(vec3(.62,.56,.47),mix(vec3(.38,.5,.52),vec3(.66,.47,.38),step(.5,r2)),step(.45,e));
+if(k==t.z){c=wall;vec2 b=abs(q.xy-vec2(L*(.3+.4*r2),1.75))-vec2(.55,.38);if(max(b.x,b.y)<0.)c=mix(vec3(.08),vec3(r2,.35,e),step(max(b.x,b.y),-.05));if(q.y<.95&&abs(q.x-L*(.65-.3*r2))<.85)c=mix(vec3(.2,.13,.09),vec3(.42,.3,.24),e);}else if(k==t.y)c=d.y>0.?vec3(.78,.76,.72):vec3(.3,.2,.13)*(.8+.3*step(.5,fract(q.x*3.)));else c=wall*.82;
+c*=mix(1.,.36,q.z/D);float lp=length(q-vec3(L*.5,H-.25,D*.5));return vec4(c*(1.+.9/(1.+lp*lp)),step(.52,mh(id+cell*3.9+9.)));}
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{vec2 q=vW.xz+vW.y*vec2(.7,.3);float m=mn(q*.09)*.5+mn(q*.31)*.3+mn(q*1.3)*.2;diffuseColor.rgb*=mix(.74,1.2,m);${['tour', 'deco', 'maison', 'uni'].includes(k) ? 'diffuseColor.rgb*=mix(vec3(.72,.69,.64),vec3(1.),smoothstep(.1,2.2+mn(q*.8)*2.,vW.y));' : ''}}`).replace('#include <emissivemap_fragment>', fac ? `#include <emissivemap_fragment>
+totalEmissiveRadiance=vec3(0.);{vec3 N0=normalize((vec4(vNg,0.)*viewMatrix).xyz);float gl=smoothstep(.35,.6,metalnessFactor),dc=length(vW-cameraPosition);if(gl>0.&&abs(N0.y)<.5){vec4 pc=piece(vW+N0*.02,N0,floor((vW.xz-N0.xz*1.7)/29.)+.5);float cu=smoothstep(.2,.45,dot(diffuseColor.rgb,vec3(.33)));vec3 lit=mix(vec3(1.,.72,.42),vec3(.95,.9,.8),mh(floor(vW.yy/3.3)));
+diffuseColor.rgb=mix(diffuseColor.rgb,mix(pc.rgb*pc.rgb*.3,diffuseColor.rgb*.55,cu),gl);metalnessFactor=mix(metalnessFactor,.12,gl);roughnessFactor=mix(roughnessFactor,.04,gl);totalEmissiveRadiance=mix(pc.rgb,diffuseColor.rgb*1.3,cu)*lit*pc.a*gl*uN*.5;}}` : '#include <emissivemap_fragment>');
   };
   const B = {}; for (const k in M) B[k] = new Batch();
   const W = [1, 1, 1], palms = [], bushes = [], tufts = [], lamps = [], slabs = [];
@@ -265,7 +273,7 @@ export function buildWorld(scene) {
 
   for (const [x, z, a] of lamps) { const lx = x + Math.sin(a) * 1.85, lz = z + Math.cos(a) * 1.85; halo(lx, lz, 6.5, 6.5, [.5, .31, .13], .2); B.neon.box(lx - .13, 6.44, lz - .3, lx + .13, 6.475, lz + .3, [4.5, 3, 1.5]); glow.push({ x: lx, y: 6.2, z: lz, c: new THREE.Color('#ffb566'), k: 1 }); }
   const signM = world.signs.map(o => { const t = tex(canvas(1024, 256, g => { const h = '#' + new THREE.Color(...o.c).getHexString(); g.font = '400 128px Shrikhand, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.shadowColor = h; g.strokeStyle = h; g.lineWidth = 9; for (const b of [46, 20]) { g.shadowBlur = b; g.strokeText(o.t, 512, 132, 900); } g.shadowBlur = 0; g.lineWidth = 3; g.strokeStyle = '#fff6ee'; g.strokeText(o.t, 512, 132, 900); })); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }); for (const a of [0, Math.PI]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(9.6 * o.s, 2.4 * o.s), m); q.position.set(o.x, o.y, o.z); q.rotation.y = o.ry + a; scene.add(q); } return m; });
-  world.night = k => { for (const n of ['tour', 'verre', 'deco', 'maison']) M[n].emissiveIntensity = k * (n === 'verre' ? .2 : .6); M.neon.color.setScalar(.12 + k * .88); M.lueur.color.setScalar(k * .8); for (const m of signM) m.color.setScalar(.7 + k * 3.2); };
+  world.night = k => { world.uN.value = k; M.neon.color.setScalar(.12 + k * .88); M.lueur.color.setScalar(k * .8 * (.35 + .65 * world.nuit)); for (const m of signM) m.color.setScalar(.7 + k * 3.2); };
   // Assemblage
   M.sable.side = THREE.DoubleSide;
   for (const k in B) if (B[k].p.length) { const me = new THREE.Mesh(B[k].build(), M[k]); me.receiveShadow = true; me.castShadow = !['asphalte', 'peinture', 'pelouse', 'usure', 'neon', 'lueur'].includes(k); scene.add(me); }
@@ -276,7 +284,7 @@ export function buildWorld(scene) {
   // Palmiers
   const tr = new THREE.CylinderGeometry(.17, .3, 1, 8, 8), tp = tr.attributes.position; for (let i = 0; i < tp.count; i++) { const y = tp.getY(i) + .5; tp.setXYZ(i, tp.getX(i) + y * y * .9, y, tp.getZ(i)); } tr.computeVertexNormals();
   const bark = tex(canvas(32, 256, g => { g.fillStyle = '#8d7a62'; g.fillRect(0, 0, 32, 256); for (let y = 0; y < 256; y += 9) { g.fillStyle = y % 2 ? '#6d5b47' : '#a8957a'; g.fillRect(0, y, 32, 4); } }));
-  inst(tr, S({ map: bark, roughness: 1 }), palms, o => { v.set(o[0], .1, o[1]); e.set(0, o[3], 0); s.set(1, o[2], 1); });
+  inst(tr, S({ ...T.ecorce, roughness: 1 }), palms, o => { v.set(o[0], .1, o[1]); e.set(0, o[3], 0); s.set(1, o[2], 1); });
   const fr = new Batch(); for (let k = 0; k < 30; k++) { const a = k * 2.399, up = 1.15 - k * .083, L = 3.1 + (k % 4) * .3, dead = k > 24; let prev = null;
     for (let i = 0; i <= 5; i++) { const t = i / 5, r = L * t * Math.cos(up * .75), y = L * (Math.sin(up) * t * .75 - t * t * .62), w = .66 * (dead ? .7 : 1), c = [Math.cos(a), Math.sin(a)], pts = [[r * c[0] - w * c[1], y - .3, r * c[1] + w * c[0]], [r * c[0], y, r * c[1]], [r * c[0] + w * c[1], y - .3, r * c[1] - w * c[0]]];
       if (prev) { const t0 = (i - 1) / 5, sh = (.5 + .5 * t) * (1 - k * .012), col = dead ? [1.5 * sh, .95 * sh, .8 * sh] : [sh, sh, sh]; fr.quad(prev[0], prev[1], pts[1], pts[0], col, [0, t0, .5, t]); fr.quad(prev[1], prev[2], pts[2], pts[1], col, [.5, t0, 1, t]); // uv : u en travers, v le long

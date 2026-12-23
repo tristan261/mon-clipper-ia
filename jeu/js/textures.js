@@ -16,8 +16,8 @@ const blobs = (g, N, n, cols, r0, r1, a) => { for (let i = 0; i < n; i++) { cons
 function facade(kind) {
   const N = 1024, C = 256, pal = { tour: [12, 34, 232, 160], verre: [5, 8, 246, 236], deco: [62, 62, 132, 142], maison: [78, 74, 100, 112] }[kind], wall = kind === 'tour' ? '#dcdad3' : kind === 'verre' ? '#4c5a60' : '#efebe3', [mx, my, w, h] = pal;
   const each = f => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) f(i * C, j * C); };
-  const map = canvas(N, N, g => {
-    g.fillStyle = wall; g.fillRect(0, 0, N, N); blobs(g, N, 60, ['120,108,90', '255,252,244', '96,98,96'], 60, 200, .1); speckle(g, N, N, 26000, ['#b9b2a5', '#ffffff', '#a39c90'], 1, 3, .22);
+  const map = canvas(2048, 2048, g => { g.scale(2, 2);
+    g.fillStyle = wall; g.fillRect(0, 0, N, N); if (kind !== 'verre') { g.globalCompositeOperation = 'multiply'; for (const a of [0, 1]) for (const b of [0, 1]) g.drawImage(I.platre.image, a * 512, b * 512, 512, 512); g.globalCompositeOperation = 'source-over'; } blobs(g, N, 60, ['120,108,90', '255,252,244', '96,98,96'], 60, 200, .1); speckle(g, N, N, 26000, ['#b9b2a5', '#ffffff', '#a39c90'], 1, 3, .22);
     each((x, y) => {
       if (kind === 'deco') { g.fillStyle = '#f8f5ee'; g.fillRect(x + 40, y + 42, 178, 16); g.fillStyle = 'rgba(30,25,20,.3)'; g.fillRect(x + 44, y + 58, 170, 9); g.fillStyle = 'rgba(48,118,116,.6)'; g.fillRect(x, y + 238, C, 6); }
       if (kind === 'maison') { g.fillStyle = '#e9e4d9'; g.fillRect(x + mx - 10, y + my - 10, w + 20, h + 20); for (const sx of [x + mx - 48, x + mx + w + 14]) { g.fillStyle = '#3d6464'; g.fillRect(sx, y + my - 4, 34, h + 8); g.fillStyle = 'rgba(0,0,0,.28)'; for (let k = 0; k < h; k += 7) g.fillRect(sx + 3, y + my + k, 28, 2); } }
@@ -37,12 +37,11 @@ function facade(kind) {
   const em = canvas(512, 512, g => { g.scale(.5, .5); g.fillStyle = '#000'; g.fillRect(0, 0, N, N); each((x, y) => { if (R() < .45) { const q = g.createLinearGradient(0, y + my, 0, y + my + h), c = ['255,190,110', '255,214,150', '190,220,235'][Math.floor(R() * 3)]; q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(1, `rgba(${c},.35)`); g.fillStyle = q; g.fillRect(x + mx, y + my, w, h); } }); });
   const RM = tex(rm, false); return { emissiveMap: tex(em), emissive: new THREE.Color('#fff'), emissiveIntensity: 0, map: tex(map), normalMap: relief(hm, 2.2), roughnessMap: RM, metalnessMap: RM };
 }
-const N1 = 1024;
-function sol(base, paint, height, k, rough) {
-  const o = { map: tex(canvas(N1, N1, g => { g.fillStyle = base; g.fillRect(0, 0, N1, N1); paint(g); })), normalMap: relief(canvas(N1, N1, g => { g.fillStyle = '#808080'; g.fillRect(0, 0, N1, N1); height(g); }), k) };
-  if (rough) o.roughnessMap = tex(canvas(512, 512, g => { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 512, 512); rough(g); }), false); return o;
-}
-const fissures = (g, n, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin = 'round'; for (let k = 0; k < n; k++) { let x = 80 + R() * 860, y = R() * 500; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 26; i++) g.lineTo(x += (R() - .5) * 30, y += R() * 17); g.stroke(); } };
+// Matériaux photographiés (Poly Haven, CC0)
+const TL = new THREE.TextureLoader(), I = {}; export const CIEL = {};
+await Promise.all([...['asphalte', 'trottoir', 'sable', 'pelouse', 'ecorce'].flatMap(k => ['', '_n', '_r'].map(e => k + e)), 'platre', 'platre_n'].map(async k => { const t = await TL.loadAsync(`textures/${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (!k.includes('_')) t.colorSpace = THREE.SRGBColorSpace; I[k] = t; }));
+await Promise.all(['soir', 'jour'].map(async k => { const t = await TL.loadAsync(`textures/ciel_${k}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; CIEL[k] = t; }));
+function photo(k, r) { const o = { map: I[k], normalMap: I[k + '_n'], roughnessMap: I[k + '_r'] }; for (const t of Object.values(o)) t.repeat.set(r, r); return o; }
 export function waterNormal(N = 256) {
   const H = new Float32Array(N * N), waves = [];
   for (let i = 0; i < 26; i++) waves.push([Math.round((R() - .5) * 16), Math.round((R() - .5) * 16), R() * 6.28, .3 + R()]);
@@ -60,13 +59,7 @@ function carte(w, h, draw) { const c = canvas(w, h, draw), g = c.getContext('2d'
 export function makeTextures() {
   return {
     tour: facade('tour'), verre: facade('verre'), deco: facade('deco'), maison: facade('maison'),
-    asphalte: sol('#4b4a48', g => { blobs(g, N1, 50, ['30,30,31', '110,106,98', '64,62,58'], 50, 220, .16); speckle(g, N1, N1, 90000, ['#6b6863', '#2f2f30', '#8b867d', '#3a3a3a', '#57544f'], 1, 3.4, .5); fissures(g, 4, 'rgba(18,18,19,.7)', 2.2); },
-      g => { speckle(g, N1, N1, 90000, ['#5a5a5a', '#b0b0b0', '#8a8a8a', '#6c6c6c'], 2, 4.5, .55); fissures(g, 3, '#202020', 3); }, 1.5, g => blobs(g, 512, 26, ['70,70,70', '110,110,110'], 40, 130, .5)),
-    trottoir: sol('#a9a297', g => { blobs(g, N1, 60, ['80,74,64', '205,198,184', '110,104,94'], 40, 180, .16); speckle(g, N1, N1, 60000, ['#8a8378', '#c8c1b4', '#746d63'], 1, 3, .4); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(40,36,32,.3)'; g.beginPath(); g.ellipse(R() * N1, R() * N1, 3 + R() * 5, 3 + R() * 4, 0, 0, 7); g.fill(); } g.strokeStyle = 'rgba(48,42,35,.75)'; g.lineWidth = 5; for (let i = 0; i <= 4; i++) { g.strokeRect(-4, i * 256, N1 + 8, 256); g.strokeRect(i * 256, -4, 256, N1 + 8); } },
-      g => { speckle(g, N1, N1, 50000, ['#747474', '#8c8c8c'], 1, 4, .7); g.strokeStyle = '#1c1c1c'; g.lineWidth = 7; for (let i = 0; i <= 4; i++) { g.strokeRect(-6, i * 256, N1 + 12, 256); g.strokeRect(i * 256, -6, 256, N1 + 12); } }, 1.6),
-    sable: sol('#d9c296', g => { blobs(g, N1, 50, ['190,158,108', '246,230,194'], 60, 200, .18); speckle(g, N1, N1, 90000, ['#efdcb2', '#bfa474', '#fff0d0', '#a58b60'], 1, 2.6, .4); },
-      g => { for (let y = 0; y < N1; y += 32) { g.lineWidth = 14; g.strokeStyle = 'rgba(200,200,200,.35)'; g.beginPath(); for (let x = 0; x <= N1; x += 16) g.lineTo(x, y + Math.sin(x / N1 * 12.566) * 13 + Math.sin(x / N1 * 37.7) * 5); g.stroke(); } blobs(g, N1, 80, ['40,40,40', '220,220,220'], 14, 50, .35); speckle(g, N1, N1, 40000, ['#6a6a6a', '#a0a0a0'], 1, 3, .5); }, 2.4),
-    pelouse: sol('#4c6430', g => { blobs(g, N1, 60, ['120,122,58', '38,58,24', '92,112,46'], 50, 190, .22); g.lineWidth = 1.6; for (let i = 0; i < 60000; i++) { const x = R() * N1, y = R() * N1; g.strokeStyle = ['#6f8a3f', '#3b5224', '#889a4e', '#2f441d', '#5d7836'][i % 5]; g.globalAlpha = .55; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - .5) * 9, y - 4 - R() * 9); g.stroke(); } g.globalAlpha = 1; }, g => speckle(g, N1, N1, 70000, ['#404040', '#c4c4c4', '#8c8c8c'], 1, 5, .6), 2),
+    asphalte: photo('asphalte', 2), trottoir: photo('trottoir', 2), sable: photo('sable', 2), pelouse: photo('pelouse', 3), ecorce: photo('ecorce', 1),
     feuille: carte(256, 256, g => { for (let i = 0; i < 95; i++) { const x = 128 + (R() - .5) * 200, y = 128 + (R() - .5) * 200; if (Math.hypot(x - 128, y - 128) > 104) continue; g.save(); g.translate(x, y); g.rotate(R() * 6.28); const l = 13 + R() * 11; g.fillStyle = ['#4d6a30', '#35501f', '#6a8540', '#29401a', '#587539'][i % 5]; g.beginPath(); g.ellipse(0, 0, l, l * .36, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(170,190,110,.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke(); g.restore(); } }),
     herbe: carte(256, 128, g => { for (let i = 0; i < 70; i++) { const x = 14 + R() * 228, h = 40 + R() * 78, b = (R() - .5) * 46; g.fillStyle = ['#5f7c36', '#3f5a25', '#7d9148', '#4c682c'][i % 4]; g.beginPath(); g.moveTo(x - 2.6, 128); g.quadraticCurveTo(x, 128 - h * .6, x + b, 128 - h); g.quadraticCurveTo(x + 2, 128 - h * .5, x + 2.6, 128); g.fill(); } }),
     palme: carte(256, 1024, g => {
@@ -75,14 +68,4 @@ export function makeTextures() {
     }),
     eau: waterNormal(),
   };
-}
-// Images facultatives (par ex. générées avec Higgsfield) : textures/manifest.json => {"sable":"sable.jpg", ...}
-export async function applyOverrides(T, onDone) {
-  try {
-    const m = await (await fetch('textures/manifest.json')).json();
-    for (const [k, f] of Object.entries(m)) {
-      const target = T[k]?.map || T[k]; if (!target?.isTexture || !/^[\w.-]+$/.test(f)) continue;
-      new THREE.ImageLoader().load('textures/' + f, img => { target.dispose(); target.image = img; target.needsUpdate = true; onDone?.(k); });
-    }
-  } catch { /* textures procédurales conservées */ }
 }

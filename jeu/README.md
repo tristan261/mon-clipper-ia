@@ -32,12 +32,7 @@ Le menu Pause règle le moment de la journée, la profondeur de champ et la qual
 | `js/missions.js`, `js/hud.js` | missions, interface |
 | `js/state.js` | étoiles, sauvegarde locale |
 
-## Remplacer les textures
+## Ressources libres (CC0)
 
-Dépose des images carrées et raccordables dans `textures/`, puis déclare-les dans `textures/manifest.json` :
-
-```json
-{ "tour": "tour.jpg", "deco": "deco.jpg", "asphalte": "asphalte.jpg", "sable": "sable.jpg" }
-```
-
-Clés : `tour`, `verre`, `deco`, `maison` (façades de 4 × 4 fenêtres), `asphalte`, `trottoir`, `sable`, `pelouse`.
+- Corps, peaux, vêtements et coiffures : [MakeHuman](http://www.makehumancommunity.org) et sa communauté (Data Collection AB, Joel Palmius, Jonas Hauquier, Margaret Toigo, Elvaerwyn, culturalibre, RehmanPolanski), données reprises du paquet `ara3d-data`. Personnages composés pour ce jeu, dans `persos/`.
+- Matériaux et ciels photographiés : [Poly Haven](https://polyhaven.com), dans `textures/`.

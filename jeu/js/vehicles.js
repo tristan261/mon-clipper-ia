@@ -6,12 +6,13 @@ import { sfx } from './audio.js';
 // Modèles originaux. st : [z, largeur, bas, haut] de l'arrière vers l'avant ; cab : idem pour l'habitacle
 export const TYPES = {
   brisote: { name: 'Brisote', L: 4.7, W: 1.86, max: 36, acc: 9, value: 900, st: [[-2.35, .8, .42, .78], [-2.25, .92, .32, .95], [-1.7, .99, .26, 1.0], [-.6, 1, .24, .94], [.9, 1, .24, .93], [1.7, .97, .26, .85], [2.18, .9, .3, .72], [2.35, .76, .38, .62]], cab: [[-1.95, .86, .85, .97], [-1.2, .84, .85, 1.38], [-.3, .84, .85, 1.45], [.35, .84, .85, 1.41], [1.2, .86, .85, .95]], ax: 1.42 },
-  varga: { name: 'Varga GT', L: 4.4, W: 1.94, max: 50, acc: 15, value: 2600, spoil: 1, st: [[-2.2, .84, .42, .84], [-2.1, .94, .3, .95], [-1.4, 1, .22, .95], [-.4, .97, .2, .82], [.8, .99, .2, .82], [1.5, .97, .22, .76], [2.05, .88, .24, .56], [2.2, .7, .28, .45]], cab: [[-1.75, .72, .72, .93], [-.9, .78, .72, 1.16], [-.25, .78, .72, 1.21], [.2, .78, .72, 1.17], [1.15, .82, .72, .84]], ax: 1.33 },
+  varga: { name: 'Varga GT', L: 4.4, W: 1.94, max: 50, acc: 15, value: 2600, open: 1, st: [[-2.2, .84, .42, .84], [-2.1, .94, .3, .95], [-1.4, 1, .22, .95], [-.4, .97, .2, .82], [.8, .99, .2, .82], [1.5, .97, .22, .76], [2.05, .88, .24, .56], [2.2, .7, .28, .45]], cab: [[-1.75, .72, .72, .93], [-.9, .78, .72, 1.16], [-.25, .78, .72, 1.21], [.2, .78, .72, 1.17], [1.15, .82, .72, .84]], ax: 1.33 },
   tamarin: { name: 'Tamarin 4', L: 4.8, W: 2.02, max: 33, acc: 8.5, value: 1300, rack: 1, st: [[-2.4, .9, .5, .95], [-2.3, .97, .4, 1.12], [-1.5, 1, .36, 1.13], [0, 1, .36, 1.1], [1.1, 1, .36, 1.1], [1.8, .97, .38, 1.04], [2.25, .92, .42, .94], [2.4, .82, .5, .8]], cab: [[-2.25, .88, 1, 1.13], [-1.95, .86, 1, 1.72], [-.6, .86, 1, 1.79], [.3, .86, 1, 1.74], [1.05, .88, 1, 1.12]], ax: 1.48 },
   colibri: { name: 'Colibri', L: 3.7, W: 1.7, max: 31, acc: 8, value: 500, st: [[-1.85, .84, .4, .85], [-1.75, .95, .32, .98], [-1, 1, .26, .98], [.2, 1, .25, .94], [.95, .99, .26, .92], [1.45, .95, .28, .82], [1.75, .87, .32, .68], [1.85, .74, .4, .58]], cab: [[-1.7, .82, .85, .99], [-1.4, .84, .85, 1.46], [-.4, .86, .85, 1.52], [.2, .86, .85, 1.47], [.95, .87, .85, .95]], ax: 1.15 },
   fourgon: { name: 'Pélican', L: 5.4, W: 2.1, max: 28, acc: 6.5, value: 1100, van: 1, st: [[-2.7, .94, .45, 2.2], [-2.62, 1, .36, 2.35], [-1, 1, .34, 2.38], [.5, 1, .34, 2.36], [.75, 1, .34, 1.22], [1.9, .99, .36, 1.12], [2.5, .95, .4, .95], [2.7, .85, .46, .75]], cab: [[.45, .92, 1, 2.26], [.8, .92, 1, 2.2], [1.85, .94, 1, 1.12]], ax: 1.7 },
 };
-TYPES.taxi = { ...TYPES.brisote, name: 'Taxi Azur', taxi: 1, value: 700 };
+for (const T of Object.values(TYPES)) T.seat = [T.W * .2, T.van ? .72 : T.rack ? .82 : T.open ? .5 : .56, T.van ? .72 : -.22];
+TYPES.varga.seat = [.37, .6, -.27]; TYPES.taxi = { ...TYPES.brisote, name: 'Taxi Azur', taxi: 1, value: 700 };
 TYPES.garde = { ...TYPES.brisote, name: 'Brisote de la Garde', max: 42, acc: 12.5, police: 1, value: 1500 };
 export const PAINTS = ['#dedbd3', '#14191c', '#8e2119', '#155a60', '#b9822a', '#7c8589', '#1b3654', '#3a3d3f', '#39493a', '#a9b2b3'];
 
@@ -25,22 +26,35 @@ function loft(b, st, W, col, taper = 0, n = 4.5) {
   for (const [s, f] of [[0, 1], [st.length - 1, 0]]) { const o = p.length / 3; ring[s].forEach(v => p.push(...v)); for (let k = 1; k < K - 1; k++) f ? ix.push(o, o + k + 1, o + k) : ix.push(o, o + k, o + k + 1); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); b.geo(g, col);
 }
+// Habitacle : sièges, tableau de bord, volant (et baquet ouvert pour le cabriolet)
+function habitacle(T, trim, paint, glass, w) {
+  const c = T.cab, n = c.length, z0 = T.van ? .5 : T.open ? -1.12 : c[1][0] - .2, z1 = T.open ? .72 : c[n - 1][0] - .12, y = T.open ? .875 : c[0][3] + .0, k = w * (T.open ? .74 : .8), cuir = rgb(T.open ? '#7a4326' : '#2b2826'), noir = rgb('#121314'), [sx, , sz] = T.seat, rb = (x, yy, z, a, h, d, col, rx = 0) => { const g = new THREE.SphereGeometry(1, 20, 14), P = g.attributes.position, f = v => Math.sign(v) * Math.abs(v) ** .42; for (let i = 0; i < P.count; i++) P.setXYZ(i, f(P.getX(i)) * a / 2, f(P.getY(i)) * h / 2, f(P.getZ(i)) * d / 2); g.rotateX(rx); g.translate(x, yy, z); g.computeVertexNormals(); trim.geo(g, col); };
+  trim.box(-k, y - .12, z0, k, y, z1, noir);
+  for (const s of [-1, 1]) { rb(s * sx, y + .04, sz - .3, .5, T.open ? .5 : .62, .15, cuir, -.2); rb(s * sx, y + (T.open ? .3 : .4), sz - .39, .26, .17, .1, cuir, -.15); if (T.open) for (const e of [-1, 1]) rb(s * sx + e * .22, y + .02, sz - .24, .08, .42, .2, noir, -.2); }
+  rb(0, y + .02, z1 - .1, k * 2, .2, .4, noir); rb(sx, y + .1, z1 - .16, .36, .13, .24, noir); const v = new THREE.TorusGeometry(.17, .017, 10, 30); v.rotateX(-.35); v.translate(sx, y + .06, sz + .47); trim.geo(v, noir); trim.beam([sx, y + .04, sz + .47], [sx, y - .02, z1 - .1], .05, .05, noir);
+  if (!T.open) return;
+  for (const s of [-1, 1]) { rb(s * (k + .03), y, (z0 + z1) / 2, .1, .07, z1 - z0 + .06, cuir); trim.beam([s * sx - .16, y, z0 + .1], [s * sx - .16, y + .4, z0 + .06], .035, .035, chrome); trim.beam([s * sx + .16, y, z0 + .1], [s * sx + .16, y + .4, z0 + .06], .035, .035, chrome); trim.beam([s * sx - .175, y + .4, z0 + .06], [s * sx + .175, y + .4, z0 + .06], .035, .035, chrome); }
+  rb(0, y + .005, z0 - .02, k * 2 + .12, .09, .12, cuir);
+  // pare-brise bombé
+  const N = 14, at = (i, t) => { const a = (i / N - .5) * 2, W1 = w * (.86 - t * .1); return [a * W1, y - .03 + t * .43, z1 + .12 - t * .5 - a * a * (.2 - t * .04)]; }; for (let i = 0; i < N; i++) { glass.quad(at(i + 1, 0), at(i, 0), at(i, 1), at(i + 1, 1), [1, 1, 1]); trim.beam(at(i, 1), at(i + 1, 1), .035, .035, noir); } for (const i of [0, N]) paint.beam(at(i, 0), at(i, 1), .05, .06, [1, 1, 1]); rb(0, y + .35, z1 - .3, .2, .055, .03, noir);
+}
+const oeuf = (b, x, y, z, a, h, d, col) => { const g = new THREE.SphereGeometry(1, 20, 14); g.scale(a, h, d); g.translate(x, y, z); b.geo(g, col); };
 function build(type) {
   if (geoCache[type]) return geoCache[type]; const T = TYPES[type], paint = new Batch(), glass = new Batch(), trim = new Batch(), brake = new Batch(), W = T.W, w = W / 2, L = T.L / 2, one = [1, 1, 1];
-  loft(paint, T.st, W, one); const c = T.cab, n = c.length; loft(glass, c, W, one, .17);
+  loft(paint, T.st, W, one); const c = T.cab, n = c.length; if (!T.open) loft(glass, c, W, one, .17); habitacle(T, trim, paint, glass, w);
   const r0 = T.van ? 0 : 1, r1 = n - 2, yR = i => c[i][3], ww = i => w * c[i][1] * .84;
-  if (!T.van) loft(paint, c.slice(r0, r1 + 1).map(([z, q, , y1]) => [z, q * .85, y1 - .06, y1 + .025]), W, one);
+  if (!T.van && !T.open) loft(paint, c.slice(r0, r1 + 1).map(([z, q, , y1]) => [z, q * .85, y1 - .06, y1 + .025]), W, one);
   for (const s of [-1, 1]) {
-    paint.beam([s * w * c[n - 1][1] * .95, c[n - 1][3] - .03, c[n - 1][0]], [s * ww(r1), yR(r1) - .02, c[r1][0]], .07, .06, one);
-    if (!T.van) { paint.beam([s * w * c[0][1] * .95, c[0][3] - .02, c[0][0]], [s * ww(1), yR(1) - .02, c[1][0]], .13, .07, one); paint.beam([s * w * .97 * c[2][1], c[2][2] + .06, c[2][0] - .05], [s * ww(2), yR(2) - .02, c[2][0] - .02], .05, .1, one); }
+    if (!T.open) paint.beam([s * w * c[n - 1][1] * .95, c[n - 1][3] - .03, c[n - 1][0]], [s * ww(r1), yR(r1) - .02, c[r1][0]], .07, .06, one);
+    if (!T.van && !T.open) { paint.beam([s * w * c[0][1] * .95, c[0][3] - .02, c[0][0]], [s * ww(1), yR(1) - .02, c[1][0]], .13, .07, one); paint.beam([s * w * .97 * c[2][1], c[2][2] + .06, c[2][0] - .05], [s * ww(2), yR(2) - .02, c[2][0] - .02], .05, .1, one); }
     // jupe, poignées, rétroviseurs
     trim.box(s * w - .03, .22, -L * .5, s * w + .015, .34, L * .5, black);
     for (const z of T.van ? [.9] : [-.55, .45]) trim.box(s * w * .985 - .02, T.st[3][3] - .2, z, s * w * .985 + .03, T.st[3][3] - .16, z + .18, chrome);
     for (const z of T.van ? [1.2] : [-.2, .95]) trim.box(s * w * .99 - .012, .36, z, s * w * .99 + .012, T.st[4][3] - .1, z + .012, black);
-    const mz = c[n - 1][0] - .38; paint.box(s > 0 ? w * .93 : -w * .93 - .24, c[n - 1][3] + .02, mz, s > 0 ? w * .93 + .24 : -w * .93, c[n - 1][3] + .17, mz + .12, one);
+    const mz = c[n - 1][0] - .38; oeuf(paint, s * (w * .93 + .13), c[n - 1][3] + .1, mz + .06, .11, .07, .08, one); trim.beam([s * w * .88, c[n - 1][3] + .02, mz + .05], [s * (w * .93 + .08), c[n - 1][3] + .07, mz + .06], .03, .03, black);
     // optiques
     const F = T.st.at(-2), Fz = F[0], fy = (F[2] + F[3]) / 2 + .08; const hl = (b, x, y, z, a, h, d, col) => b.box(x - a / 2, y - h / 2, z - d / 2, x + a / 2, y + h / 2, z + d / 2, col);
-    hl(trim, s * w * F[1] * .68, fy, Fz + .02, w * .42, .13, .26, [2.2, 2.15, 1.9]); hl(trim, s * w * F[1] * .68, fy - .11, Fz + .03, w * .42, .04, .25, black);
+    oeuf(trim, s * w * F[1] * .7, fy, Fz - .02, w * .24, .055, .15, black); for (const e of [-1, 1]) oeuf(trim, s * w * F[1] * .7 + e * w * .1, fy, Fz + .02, w * .09, .042, .15, [2.2, 2.15, 1.9]);
     const A = T.st[1]; hl(brake, s * w * .7, T.van ? 1 : A[3] - .15, A[0] - .02, w * .42, T.van ? .4 : .13, .2, one); hl(trim, s * w * .7, (T.van ? 1 : A[3] - .15) - (T.van ? .25 : .09), A[0] - .02, w * .42, .04, .19, [1.2, .6, .1]);
     for (const z of [-T.ax, T.ax]) { const a = new THREE.CylinderGeometry(.41, .41, .06, 22); a.rotateZ(Math.PI / 2); a.translate(s * (w * .975), .37, z); trim.geo(a, black); }
   }
@@ -58,7 +72,7 @@ function build(type) {
 const mats = {}; let beamG; export const night = { k: 0 };
 function initMats() {
   const bt = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'lighter'; for (const x of [44, 84]) { const q = g.createRadialGradient(x, 100, 0, x, 82, 62); q.addColorStop(0, '#fff1d6'); q.addColorStop(.4, '#5c5344'); q.addColorStop(1, '#000'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } return c; })()); mats.beam = new THREE.MeshBasicMaterial({ map: bt, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  mats.glass = new THREE.MeshStandardMaterial({ color: '#0b1417', roughness: .05, metalness: .85, envMapIntensity: 1.2 }); mats.trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .15 });
+  mats.glass = new THREE.MeshStandardMaterial({ color: '#33474b', roughness: .03, metalness: .75, envMapIntensity: 1.5, transparent: true, opacity: .4, side: 2 }); mats.trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .15 });
   mats.b0 = new THREE.MeshStandardMaterial({ color: '#a51210', roughness: .2, emissive: '#5a0604' }); mats.b1 = new THREE.MeshStandardMaterial({ color: '#ff2a1c', emissive: '#ff2010', emissiveIntensity: 2.4 });
   mats.burnt = new THREE.MeshStandardMaterial({ color: '#191817', roughness: 1 }); mats.paint = {}; mats.l1 = new THREE.MeshBasicMaterial({ color: '#2fb8ff', toneMapped: false }); mats.l2 = new THREE.MeshBasicMaterial({ color: '#ff9a2f', toneMapped: false }); mats.l0 = new THREE.MeshStandardMaterial({ color: '#33464b', roughness: .2 });
 }
