@@ -53,3 +53,5 @@ Tu peux remplacer `whoosh.wav` et `pop.wav` par tes propres sons (WAV 16 bits, s
 - N'utilise que des vidéos dont tu as les droits.
 
 Police [Anton](https://fonts.google.com/specimen/Anton) sous licence OFL (`fonts/OFL.txt`).
+
+Un jeu de conduite en monde ouvert, indépendant du clipper, se trouve dans [`jeu/`](jeu/README.md).
