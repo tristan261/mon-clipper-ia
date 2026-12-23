@@ -14,6 +14,8 @@ export class Rig {
     if (o.cop) { const e = new THREE.Mesh(capG ||= casquette(), mat), [y, z, r, d] = H.hat; e.scale.set((r + .016) / .094, 1.05, (d + .012) / .094); e.position.set(0, y - H.neck[1] - .004, z - H.neck[2]); e.castShadow = true; this.head.add(e); }
     this.ph = Math.random() * 6; this.aim = 0; scene.add(g);
   }
+  // Détail selon la distance
+  lod(d) { const m = this.H.m, k = d < 9 ? 0 : d < 32 ? 1 : 2; if (this.lk !== k) { this.lk = k; m.geometry = this.H.lods[k]; } m.castShadow = d < 45; }
   // Assis au volant
   sit(steer = 0) { this.B[0].position.y = this.H.hy; this.B[0].rotation.set(-.16, 0, 0); this.torso.rotation.set(-.04, 0, 0); this.head.rotation.set(.16, steer * .25, 0); this.leg.forEach((l, i) => { l.rotation.set(-1.42, 0, (i ? 1 : -1) * .05); l.shin.rotation.x = .75; }); this.arm.forEach((r, i) => { const k = i ? 1 : -1; r.rotation.set(-.82 - k * steer * .18, 0, k * .02); r.fore.rotation.set(-.72, 0, -k * .22); }); }
   gun(kind) {
