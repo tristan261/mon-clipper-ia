@@ -14,7 +14,10 @@ numpy>=2.0
 Pillow>=10.0
 
 # --- Cerveau IA (Google Gemini, clé gratuite Google AI Studio) ---
-google-generativeai>=0.8.6
+# Ne pas utiliser l'ancien paquet « google-generativeai » : abandonné par Google, il impose
+# protobuf<6 et casse TensorFlow/mediapipe sur Colab (« gencode 6.31.1 runtime 5.29.6 »).
+google-genai>=2.34.0
+protobuf>=6.31.1,<7
 
 # --- Interface web ---
 gradio>=6.0

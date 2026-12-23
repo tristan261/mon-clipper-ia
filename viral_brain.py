@@ -11,7 +11,6 @@ import os
 import re
 import time
 import unicodedata
-import warnings
 from pathlib import Path
 
 from media import ClipperError
@@ -123,43 +122,44 @@ def _build_prompt(transcript: dict, n_clips: int, min_len: float, max_len: float
 
 
 def _call_gemini(prompt: str, api_key: str) -> str:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", FutureWarning)  # annonce de fin de support du SDK
-        import google.generativeai as genai
-    from google.api_core import exceptions as gexc
+    from google import genai
+    from google.genai import errors, types
 
-    genai.configure(api_key=api_key, transport="rest")
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_PROMPT,
+        temperature=0.7,
+        response_mime_type="application/json",
+        response_json_schema=RESPONSE_SCHEMA,
+    )
     last_error: Exception | None = None
-    for name in MODELS:
-        model = genai.GenerativeModel(name, system_instruction=SYSTEM_PROMPT)
-        for attempt in range(3):
-            try:
-                response = model.generate_content(
-                    prompt,
-                    generation_config={
-                        "temperature": 0.7,
-                        "response_mime_type": "application/json",
-                        "response_schema": RESPONSE_SCHEMA,
-                    },
-                    request_options={"timeout": 300},
-                )
-                return response.text
-            except gexc.NotFound as exc:  # modèle retiré : suivant
-                last_error = exc
-                break
-            except (gexc.Unauthorized, gexc.Forbidden) as exc:
-                raise ClipperError("Clé API Gemini refusée. Vérifie-la sur Google AI Studio.") from exc
-            except gexc.BadRequest as exc:
-                if "api key" in str(exc).lower():
-                    raise ClipperError("Clé API Gemini invalide.") from exc
-                raise ClipperError(f"Requête refusée par Gemini : {str(exc)[:300]}") from exc
-            except ValueError as exc:  # réponse vide ou bloquée par les filtres
-                last_error = exc
-            except (gexc.GoogleAPICallError, gexc.RetryError, OSError) as exc:
-                last_error = exc
+    with genai.Client(
+        api_key=api_key, http_options=types.HttpOptions(timeout=300_000)  # millisecondes
+    ) as client:
+        for name in MODELS:
+            for attempt in range(3):
+                try:
+                    response = client.models.generate_content(
+                        model=name, contents=prompt, config=config
+                    )
+                    if response.text:
+                        return response.text
+                    last_error = ClipperError("réponse vide ou bloquée par les filtres de Google")
+                    continue
+                except errors.APIError as exc:
+                    last_error = exc
+                    if exc.code == 404:  # modèle retiré : suivant
+                        break
+                    if exc.code in (401, 403) or "api key" in str(exc).lower():
+                        raise ClipperError(
+                            "Clé API Gemini refusée. Vérifie-la sur aistudio.google.com/apikey."
+                        ) from exc
+                    if exc.code == 400:
+                        raise ClipperError(f"Requête refusée par Gemini : {str(exc)[:300]}") from exc
+                except Exception as exc:  # coupure réseau, délai dépassé : on réessaie
+                    last_error = exc
                 if attempt < 2:
-                    time.sleep(30 if isinstance(exc, gexc.TooManyRequests) else 5)
-    if isinstance(last_error, gexc.TooManyRequests):
+                    time.sleep(30 if getattr(last_error, "code", None) == 429 else 5)
+    if getattr(last_error, "code", None) == 429:
         raise ClipperError("Quota gratuit Gemini atteint. Attends un peu ou réessaie demain.")
     raise ClipperError(f"Gemini ne répond pas : {str(last_error)[:300]}")
 
