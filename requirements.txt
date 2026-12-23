@@ -1,0 +1,20 @@
+# --- Transcription ---
+faster-whisper>=1.2.1
+
+# --- Téléchargement YouTube ---
+# L'extra [default] et deno sont nécessaires : YouTube exige un moteur JavaScript.
+yt-dlp[default]>=2026.12.12
+deno>=2.3.0
+
+# --- Vidéo / suivi du visage ---
+# (sur le système : ffmpeg, et sous Linux libegl1 + libgles2 pour mediapipe)
+opencv-python-headless>=4.10
+mediapipe>=0.10.21
+numpy>=2.0
+Pillow>=10.0
+
+# --- Cerveau IA (Google Gemini, clé gratuite Google AI Studio) ---
+google-generativeai>=0.8.6
+
+# --- Interface web ---
+gradio>=6.0
