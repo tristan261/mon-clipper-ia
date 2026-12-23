@@ -17,7 +17,7 @@ Un double-clic sur `index.html` ne suffit pas : les navigateurs bloquent les mod
 | E | parler, acheter, réparer |
 | R, M, P | recharger, carte, pause |
 
-Sur téléphone, des commandes tactiles apparaissent automatiquement.
+Le menu Pause règle le moment de la journée, la profondeur de champ et la qualité. Sur téléphone, des commandes tactiles apparaissent automatiquement.
 
 ## Fichiers
 
@@ -27,6 +27,7 @@ Sur téléphone, des commandes tactiles apparaissent automatiquement.
 | `js/world.js` | ville, collisions, GPS, feux, barrières |
 | `js/textures.js` | textures procédurales |
 | `js/vehicles.js`, `js/traffic.js` | véhicules, circulation |
+| `js/body.js` | corps humains modelés et squelette |
 | `js/peds.js`, `js/police.js` | piétons, poursuites, barrages |
 | `js/missions.js`, `js/hud.js` | missions, interface |
 | `js/state.js` | étoiles, sauvegarde locale |

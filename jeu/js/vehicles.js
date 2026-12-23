@@ -55,8 +55,9 @@ function build(type) {
   for (let k = 0; k < 5; k++) { const sp = new THREE.BoxGeometry(.262, .07, .4); sp.translate(0, 0, 0); sp.rotateX(k * Math.PI / 5); wheel.geo(sp, rgb('#c9ced0')); }
   return geoCache[type] = { paint: paint.build(), glass: glass.build(), trim: trim.build(), brake: brake.build(), wheel: wheel.build() };
 }
-const mats = {}; let shadowT;
+const mats = {}; let beamG; export const night = { k: 0 };
 function initMats() {
+  const bt = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'lighter'; for (const x of [44, 84]) { const q = g.createRadialGradient(x, 100, 0, x, 82, 62); q.addColorStop(0, '#fff1d6'); q.addColorStop(.4, '#5c5344'); q.addColorStop(1, '#000'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } return c; })()); mats.beam = new THREE.MeshBasicMaterial({ map: bt, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   mats.glass = new THREE.MeshStandardMaterial({ color: '#0b1417', roughness: .05, metalness: .85, envMapIntensity: 1.2 }); mats.trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .15 });
   mats.b0 = new THREE.MeshStandardMaterial({ color: '#a51210', roughness: .2, emissive: '#5a0604' }); mats.b1 = new THREE.MeshStandardMaterial({ color: '#ff2a1c', emissive: '#ff2010', emissiveIntensity: 2.4 });
   mats.burnt = new THREE.MeshStandardMaterial({ color: '#191817', roughness: 1 }); mats.paint = {}; mats.l1 = new THREE.MeshBasicMaterial({ color: '#2fb8ff', toneMapped: false }); mats.l2 = new THREE.MeshBasicMaterial({ color: '#ff9a2f', toneMapped: false }); mats.l0 = new THREE.MeshStandardMaterial({ color: '#33464b', roughness: .2 });
@@ -72,7 +73,7 @@ export class Car {
     const mk = (geo, m, sh) => { const o = new THREE.Mesh(geo, m); o.castShadow = sh; o.receiveShadow = sh; this.body.add(o); return o; };
     this.paint = mk(G.paint, paintMat(this.color), true); this.glass = mk(G.glass, mats.glass, true); this.trim = mk(G.trim, mats.trim, false); this.brake = mk(G.brake, mats.b0, false);
     if (T.police) { const l = new THREE.BoxGeometry(.52, .13, .22); this.lb = [-1, 1].map(s => { const o = mk(l, mats.l0, false); o.position.set(s * .3, 1.585, -.25); return o; }); }
-    this.wheels = []; for (const z of [T.ax, -T.ax]) for (const s of [-1, 1]) { const o = new THREE.Mesh(G.wheel, mats.trim); o.position.set(s * (T.W / 2 - .09), .34, z); o.rotation.order = 'YXZ'; g.add(o); this.wheels.push(o); }
+    this.beam = new THREE.Mesh(beamG ||= new THREE.PlaneGeometry(5.2, 13).rotateX(-Math.PI / 2).translate(0, .06, 0), mats.beam); this.beam.position.z = T.L / 2 + 5.6; this.beam.renderOrder = 2; g.add(this.beam); this.wheels = []; for (const z of [T.ax, -T.ax]) for (const s of [-1, 1]) { const o = new THREE.Mesh(G.wheel, mats.trim); o.position.set(s * (T.W / 2 - .09), .34, z); o.rotation.order = 'YXZ'; g.add(o); this.wheels.push(o); }
     scene.add(g); cars.push(this); this.sync(0);
   }
   get speed() { return Math.hypot(this.vx, this.vz); }
@@ -110,6 +111,7 @@ export class Car {
   sync(dt, t = 0) {
     this.y = damp(this.y, groundY(this.x, this.z), 14, dt || 1); const g = this.g; g.position.set(this.x, this.y, this.z); g.rotation.y = this.h; const e = 1.5, s = Math.sin(this.h), c = Math.cos(this.h); g.rotation.x = Math.atan2(groundY(this.x - s * e, this.z - c * e) - groundY(this.x + s * e, this.z + c * e), 2 * e) * (this.x > world.BX0 ? 1 : .3);
     this.body.rotation.set(this.pitch, 0, this.roll); this.wheels.forEach((w, i) => { w.rotation.y = i < 2 ? -this.st * .5 : 0; w.rotation.x = this.wr; });
+    this.beam.visible = night.k > .05 && !!this.driver && !this.dead; mats.beam.color.setScalar(night.k * .55);
     if (!this.dead) this.brake.material = this.driver && (this.throttle < 0 && this.fwd > .5 || this.hand || (this.throttle === 0 && this.speed < 2)) ? mats.b1 : mats.b0;
   }
   flash(t) { if (!this.lb || this.dead) return; const on = this.siren, p = Math.floor(t * 7) % 2; this.lb[0].material = on && p ? mats.l1 : mats.l0; this.lb[1].material = on && !p ? mats.l2 : mats.l0; }

@@ -3,46 +3,42 @@ import { world, pushOut, groundY, SEA, BX, Z0, Z1 } from './world.js';
 import { cars } from './vehicles.js';
 import { G, crime } from './state.js';
 import { sfx } from './audio.js';
+import { human, humanGeometry } from './body.js';
 
 const skins = ['#f0c7a2', '#d9a27a', '#a8714b', '#6f4630', '#e6b48c'], tops = ['#d8d4ca', '#9c4433', '#2d6664', '#b98a3c', '#31536f', '#b98a80', '#2b3437', '#66794e'], legs = ['#33464b', '#c9b48c', '#46647c', '#efe6d2', '#5b4a3c'], hairs = ['#231a16', '#5a3a22', '#c79a55', '#8d8780', '#3a2430'];
-let mat, scene; const cache = new Map();
-const caps = (b, r, l, x, y, z, c, sx = 1, sz = 1, tp = 1) => { const g = new THREE.CapsuleGeometry(r, l, 6, 16); if (tp !== 1) { const p = g.attributes.position, H = l / 2 + r; for (let i = 0; i < p.count; i++) { const k = 1 + (tp - 1) * (.5 - p.getY(i) / H / 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); } g.scale(sx, 1, sz); g.translate(x, y, z); b.geo(g, rgb(c)); };
-function geos(o) {
-  const k = JSON.stringify(o); if (cache.has(k)) return cache.get(k);
-  const B = new Batch(), U = new Batch(), F = new Batch(), T = new Batch(), S = new Batch();
-  caps(B, .165, .3, 0, 1.22, 0, o.top, 1.3, .82, .74); caps(B, .15, .06, 0, .97, 0, o.leg, 1.15, .85); caps(B, .06, .08, 0, 1.52, 0, o.skin); const h = new THREE.SphereGeometry(.125, 16, 12); h.scale(.88, 1.12, 1); h.translate(0, 1.68, .01); B.geo(h, rgb(o.skin));
-  const hr = new THREE.SphereGeometry(.138, 16, 10, 0, 6.29, 0, 1.75); hr.scale(.92, 1.08, 1.04); hr.rotateX(-.42); hr.translate(0, 1.695, -.012); B.geo(hr, rgb(o.hair)); const no = new THREE.ConeGeometry(.018, .05, 6); no.rotateX(1.3); no.translate(0, 1.67, .135); B.geo(no, rgb(o.skin));
-  if (o.long) caps(B, .1, .2, 0, 1.56, -.09, o.hair, 1, .5); if (o.glass) B.box(-.1, 1.69, .1, .1, 1.725, .135, rgb('#10181b'));
-  if (o.cop) { const c = new THREE.CylinderGeometry(.155, .13, .08, 16); c.translate(0, 1.8, 0); B.geo(c, rgb('#123f45')); B.box(-.1, 1.76, .08, .1, 1.775, .22, rgb('#10181b')); B.box(-.2, 1.1, -.15, .2, 1.4, .15, rgb('#157a76')); B.box(-.205, 1.2, -.155, .205, 1.24, .155, rgb('#f0b13f')); }
-  if (o.bag) { B.box(-.17, 1.1, -.29, .17, 1.45, -.12, rgb('#a5432e')); B.box(-.172, 1.3, -.292, .172, 1.33, -.12, rgb('#fff3dc')); }
-  caps(U, .055, .2, 0, -.14, 0, o.top, 1, 1, .8); caps(F, .044, .19, 0, -.13, 0, o.sleeve ? o.top : o.skin, 1, 1, .68); const ha = new THREE.SphereGeometry(.052, 8, 8); ha.translate(0, -.27, 0); F.geo(ha, rgb(o.skin));
-  caps(T, .082, .3, 0, -.21, 0, o.leg, 1, 1, .72); caps(S, .058, .32, 0, -.2, 0, o.short ? o.skin : o.leg, 1, 1, .66); S.box(-.055, -.47, -.08, .055, -.385, .17, rgb(o.shoe || '#f3efe6'));
-  const r = [B, U, F, T, S].map(b => b.build()); cache.set(k, r); return r;
+let mat, scene; const cache = new Map(), extra = new Map();
+const geoOf = o => { if (!cache.has(o)) cache.set(o, humanGeometry(o)); return cache.get(o); };
+// Accessoires rigides : casquette, gilet, sac, lunettes
+function gear(o) {
+  if (extra.has(o)) return extra.get(o); const H = new Batch(), T = new Batch();
+  if (o.cop) { const c = new THREE.CylinderGeometry(.1, .092, .062, 28); c.translate(0, 1.79, -.012); H.geo(c, rgb('#123f45')); const t = new THREE.CylinderGeometry(.118, .104, .03, 28); t.translate(0, 1.832, -.012); H.geo(t, rgb('#123f45')); const p = new THREE.CylinderGeometry(.075, .078, .008, 24, 1, false, -1.35, 2.7); p.translate(0, 1.768, .056); H.geo(p, rgb('#0d1416')); H.box(-.014, 1.782, .086, .014, 1.812, .094, rgb('#d9a441')); T.box(-.135, .94, -.112, .135, .985, .112, rgb('#0d1416')); T.box(-.185, .85, -.04, -.14, .98, .04, rgb('#0d1416')); T.box(.05, 1.3, .112, .095, 1.35, .13, rgb('#d9a441')); }
+  if (o.glass) { for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(.021, 16, 10); g.scale(1, .78, .3); g.translate(s * .031, 1.692, .098); H.geo(g, rgb('#0b0f12')); H.box(s * .06 - .012, 1.696, .02, s * .06 + .014, 1.7, .09, rgb('#0b0f12')); } H.box(-.012, 1.695, .1, .012, 1.699, .104, rgb('#0b0f12')); }
+  if (o.bag) { const g = new THREE.CapsuleGeometry(.085, .16, 6, 18); g.scale(1.35, 1, .62); g.translate(0, 1.24, -.175); T.geo(g, rgb('#a5432e')); T.box(-.075, 1.14, -.245, .075, 1.25, -.2, rgb('#8c3524')); T.box(-.07, 1.246, -.25, .07, 1.254, -.2, rgb('#d8c9a6')); for (const s of [-1, 1]) { const q = [[.085, 1.42, -.13], [.09, 1.5, -.05], [.093, 1.5, .02], [.095, 1.43, .088], [.1, 1.32, .142], [.118, 1.2, .125], [.155, 1.13, .04], [.13, 1.14, -.1]].map(([a, b, c]) => [s * a, b, c]); for (let i = 1; i < q.length; i++) T.beam(q[i - 1], q[i], .034, .02, rgb('#7c2f20')); } }
+  const r = [H.p.length ? H.build().translate(0, -1.54, 0) : null, T.p.length ? T.build().translate(0, -.95, 0) : null]; extra.set(o, r); return r;
 }
-export const LOOKS = Array.from({ length: 14 }, (_, i) => ({ skin: skins[i % 5], top: tops[(i * 3 + 1) % 8], leg: legs[(i * 2) % 5], hair: hairs[(i * 4 + 1) % 5], long: i % 3 === 0, short: i % 2 === 0, glass: i % 4 === 1 }));
-export const COP = { skin: skins[1], top: '#1d5a60', leg: '#123a40', hair: hairs[0], cop: 1, sleeve: 1, shoe: '#10181b' };
-export const HERO = { skin: skins[1], top: '#c08a34', leg: '#1f2f36', hair: hairs[0], bag: 1, long: 1, shoe: '#c9c3b6' };
+export const LOOKS = Array.from({ length: 12 }, (_, i) => ({ fem: i % 2, skin: skins[i % 5], top: tops[(i * 3 + 1) % 8], leg: legs[(i * 2) % 5], hair: hairs[(i * 4 + 1) % 5], long: i % 2, short: i % 4 < 2, glass: i % 4 === 1, sleeve: i % 4 > 1 }));
+export const COP = { skin: skins[1], top: '#1d5a60', leg: '#122c31', hair: hairs[0], cop: 1, sleeve: 1, shoe: '#10181b' };
+export const HERO = { hero: 1, fem: 1, jacket: 1, sleeve: 1, long: 1, bag: 1, skin: '#c4906e', top: '#b57a26', trim: '#5c3420', leg: '#27323a', hair: '#3a2015', iris: '#4c6b4a', shoe: '#d0c8b8' };
 export class Rig {
   constructor(o) {
-    const [b, u, f, t, s] = geos(o), g = this.g = new THREE.Group(); g.rotation.order = 'YXZ'; const mk = (geo, p, x = 0, y = 0) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.position.set(x, y, 0); p.add(m); return m; };
-    this.torso = mk(b, g); this.arm = [-1, 1].map(k => { const a = mk(u, this.torso, k * .25, 1.42); a.fore = mk(f, a, 0, -.28); return a; }); this.leg = [-1, 1].map(k => { const a = mk(t, g, k * .095, .9); a.shin = mk(s, a, 0, -.43); return a; });
-    this.ph = Math.random() * 6; this.aim = 0; scene.add(g);
+    const { m, B } = human(geoOf(o), mat), g = this.g = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(m); this.B = B; this.torso = B[1]; this.head = B[2]; this.arm = [B[3], B[5]]; this.arm[0].fore = B[4]; this.arm[1].fore = B[6]; this.leg = [B[7], B[9]]; this.leg[0].shin = B[8]; this.leg[1].shin = B[10];
+    gear(o).forEach((q, i) => { if (q) { const e = new THREE.Mesh(q, mat); e.castShadow = true; (i ? this.torso : this.head).add(e); } }); this.ph = Math.random() * 6; this.aim = 0; scene.add(g);
   }
   gun(kind) {
     if (this.gk === kind) return; this.gk = kind; this.gm && this.arm[0].fore.remove(this.gm); this.gm = null; if (!kind || kind === 'poings') return; const L = { pistolet: .2, rafale: .36, pompe: .72, carabine: .85 }[kind] || .2, b = new Batch(), k = rgb('#20282b');
-    b.box(-.022, -L - .22, -.02, .022, -.24, .045, k); b.box(-.018, -.33, -.13, .018, -.26, 0, rgb(L > .5 ? '#7c4a2a' : '#39454a')); if (L > .5) b.box(-.02, -.26, -.03, .02, .1, .03, rgb('#7c4a2a')); this.gm = new THREE.Mesh(b.build(), mat); this.arm[0].fore.add(this.gm);
+    b.box(-.022, -L - .3, -.02, .022, -.32, .045, k); b.box(-.018, -.37, -.11, .018, -.315, .02, rgb(L > .5 ? '#7c4a2a' : '#39454a')); if (L > .5) b.box(-.02, -.26, -.03, .02, .1, .03, rgb('#7c4a2a')); this.gm = new THREE.Mesh(b.build(), mat); this.arm[0].fore.add(this.gm);
   }
   pose(dt, sp, o = {}) {
     this.ph += dt * (2.6 + sp * 1.55) * (sp > .2 ? 1 : .35); const a = clamp(sp / 5, 0, 1), sw = sp > .2 ? .35 + a * .55 : 0, s = Math.sin(this.ph * 1.5), c = Math.cos(this.ph * 1.5); this.aim = damp(this.aim, o.aim ? 1 : 0, 14, dt);
     this.leg.forEach((l, i) => { const k = i ? 1 : -1; l.rotation.x = o.air ? (i ? -.7 : .35) : -s * k * sw; l.shin.rotation.x = o.air ? .9 : Math.max(0, c * k) * (sp > .2 ? .5 + a : 0) + .05; });
-    this.arm.forEach((r, i) => { const k = i ? 1 : -1; r.rotation.x = o.hands ? -2.7 : s * k * sw * .9; r.rotation.z = k * (o.hands ? .25 : .1); r.fore.rotation.x = -.15 - a * 1.1; });
+    this.arm.forEach((r, i) => { const k = i ? 1 : -1; r.rotation.x = o.hands ? -2.7 : s * k * sw * .9; r.rotation.z = k * (o.hands ? .25 : .13); r.fore.rotation.x = -.2 - a * 1.15 - (sp < .2 ? Math.sin(this.ph + i) * .02 : 0); });
     if (this.aim > .01) { const r = this.arm[0], q = this.aim, p = o.pitch || 0; r.rotation.x += (-1.52 - p - r.rotation.x) * q; r.rotation.z *= 1 - q; r.fore.rotation.x *= 1 - q; if (this.gk && this.gk !== 'pistolet') { const l = this.arm[1]; l.rotation.x += (-1.35 - p - l.rotation.x) * q; l.rotation.z += (-.62 - l.rotation.z) * q; l.fore.rotation.x *= 1 - q * .6; } }
     if (o.punch) { this.arm[0].rotation.x = -1.5; this.arm[0].fore.rotation.x = -.1; }
-    this.torso.rotation.x = a * .13; this.torso.position.y = sp > .2 ? Math.abs(c) * .03 * (1 + a) : Math.sin(this.ph) * .004;
+    this.torso.rotation.x = a * .13; this.B[0].position.y = .95 + (sp > .2 ? Math.abs(c) * .03 * (1 + a) - .012 : Math.sin(this.ph) * .003); this.torso.rotation.y = -s * sw * .16; this.B[0].rotation.y = s * sw * .1; this.head.rotation.set(-a * .1 - this.aim * (o.pitch || 0) * .5, s * sw * .1 + (sp < .2 ? Math.sin(this.ph * .4) * .16 * (1 - this.aim) : 0), 0);
   }
   remove() { scene.remove(this.g); }
 }
-export function initPeds(s) { scene = s; mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }); }
+export function initPeds(s) { scene = s; mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }); mat.shadowSide = THREE.FrontSide; for (const o of [HERO, COP, ...LOOKS]) geoOf(o); }
 export const peds = [];
 export class Ped {
   constructor(x, z, look, o = {}) { Object.assign(this, { x, z, h: Math.random() * 6.28, hp: 30, y: groundY(x, z), sp: 0, flee: 0, rig: new Rig(look), walk: 1.2 + Math.random() * .5 }, o); peds.push(this); this.place(); }

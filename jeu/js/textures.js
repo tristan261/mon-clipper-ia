@@ -34,7 +34,8 @@ function facade(kind) {
   });
   const hm = canvas(N, N, g => { g.fillStyle = '#a8a8a8'; g.fillRect(0, 0, N, N); if (kind !== 'verre') speckle(g, N, N, 30000, ['#9c9c9c', '#b2b2b2'], 1, 4, .6); each((x, y) => { if (kind === 'deco') { g.fillStyle = '#f4f4f4'; g.fillRect(x + 40, y + 42, 178, 16); } if (kind === 'maison') { g.fillStyle = '#d0d0d0'; g.fillRect(x + mx - 48, y + my - 4, 34, h + 8); g.fillRect(x + mx + w + 14, y + my - 4, 34, h + 8); } if (kind === 'tour') { g.fillStyle = '#e6e6e6'; g.fillRect(x, y + 206, C, 50); } g.fillStyle = '#3a3a3a'; g.fillRect(x + mx, y + my, w, h); }); });
   const rm = canvas(512, 512, g => { g.scale(.5, .5); g.fillStyle = 'rgb(0,222,0)'; g.fillRect(0, 0, N, N); each((x, y) => { g.fillStyle = `rgb(0,${10 + R() * 26},${190 + R() * 30})`; g.fillRect(x + mx, y + my, w, h); }); });
-  const RM = tex(rm, false); return { map: tex(map), normalMap: relief(hm, 2.2), roughnessMap: RM, metalnessMap: RM };
+  const em = canvas(512, 512, g => { g.scale(.5, .5); g.fillStyle = '#000'; g.fillRect(0, 0, N, N); each((x, y) => { if (R() < .45) { const q = g.createLinearGradient(0, y + my, 0, y + my + h), c = ['255,190,110', '255,214,150', '190,220,235'][Math.floor(R() * 3)]; q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(1, `rgba(${c},.35)`); g.fillStyle = q; g.fillRect(x + mx, y + my, w, h); } }); });
+  const RM = tex(rm, false); return { emissiveMap: tex(em), emissive: new THREE.Color('#fff'), emissiveIntensity: 0, map: tex(map), normalMap: relief(hm, 2.2), roughnessMap: RM, metalnessMap: RM };
 }
 const N1 = 1024;
 function sol(base, paint, height, k, rough) {
