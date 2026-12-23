@@ -1,6 +1,6 @@
 # Costa Brisa
 
-Jeu d'action 3D en monde ouvert, original, jouable dans le navigateur (WebGL 2, Three.js embarqué, aucune compilation).
+Jeu d'action 3D en monde ouvert, original, jouable dans le navigateur (WebGL 2, Three.js embarqué, aucune compilation, aucun service payant).
 
 ```bash
 cd jeu && python3 -m http.server 8000   # puis http://localhost:8000
@@ -39,4 +39,4 @@ Dépose des images carrées et raccordables dans `textures/`, puis déclare-les 
 { "tour": "tour.jpg", "deco": "deco.jpg", "asphalte": "asphalte.jpg", "sable": "sable.jpg" }
 ```
 
-Clés : `tour`, `verre`, `deco`, `maison` (façades de 4 × 4 fenêtres), `asphalte`, `trottoir`, `sable`, `pelouse`, `feuillage`.
+Clés : `tour`, `verre`, `deco`, `maison` (façades de 4 × 4 fenêtres), `asphalte`, `trottoir`, `sable`, `pelouse`.

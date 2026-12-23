@@ -102,13 +102,20 @@ export function buildWorld(scene) {
   const M = {
     tour: S({ ...vc, ...T.tour, roughness: 1, metalness: 1, envMapIntensity: 1.1 }), verre: S({ ...vc, ...T.verre, roughness: 1, metalness: 1, envMapIntensity: 1.25 }),
     deco: S({ ...vc, ...T.deco, roughness: 1, metalness: 1 }), maison: S({ ...vc, ...T.maison, roughness: 1, metalness: 1 }),
-    asphalte: S({ map: T.asphalte, roughness: .62, ...vc }), trottoir: S({ map: T.trottoir, roughness: .9, ...vc }),
-    sable: S({ map: T.sable, roughness: 1, ...vc }), pelouse: S({ map: T.pelouse, roughness: 1, ...vc }),
+    asphalte: S({ ...T.asphalte, roughness: .82, ...vc }), trottoir: S({ ...T.trottoir, roughness: .88, ...vc }),
+    sable: S({ ...T.sable, roughness: 1, ...vc }), pelouse: S({ ...T.pelouse, roughness: 1, ...vc }),
+    usure: S({ map: tex(canvas(64, 64, g => { const q = g.createLinearGradient(0, 0, 64, 0); q.addColorStop(0, 'rgba(12,12,13,0)'); q.addColorStop(.5, 'rgba(12,12,13,1)'); q.addColorStop(1, 'rgba(12,12,13,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); })), transparent: true, opacity: .34, roughness: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     uni: S({ ...vc, roughness: .75 }), peinture: S({ ...vc, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     metal: S({ ...vc, roughness: .3, metalness: .7 }), panneau: S({ color: '#14324a', roughness: .12, metalness: .8 }),
   };
+  // Variation à grande échelle : casse la répétition des textures et salit le bas des murs
+  for (const k of ['asphalte', 'trottoir', 'sable', 'pelouse', 'tour', 'deco', 'maison', 'uni']) M[k].onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
+    sh.fragmentShader = `varying vec3 vW;float mh(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{vec2 q=vW.xz+vW.y*vec2(.7,.3);float m=mn(q*.09)*.5+mn(q*.31)*.3+mn(q*1.3)*.2;diffuseColor.rgb*=mix(.74,1.2,m);${['tour', 'deco', 'maison', 'uni'].includes(k) ? 'diffuseColor.rgb*=mix(vec3(.72,.69,.64),vec3(1.),smoothstep(.1,2.2+mn(q*.8)*2.,vW.y));' : ''}}`);
+  };
   const B = {}; for (const k in M) B[k] = new Batch();
-  const W = [1, 1, 1], palms = [], bushes = [], lamps = [], slabs = [];
+  const W = [1, 1, 1], palms = [], bushes = [], tufts = [], lamps = [], slabs = [];
   const roofC = rgb('#c9c2b4'), white = rgb('#f5f1e8');
 
   B.asphalte.top(XS[0] - RH, ZS[0] - RH, XS[NX - 1] + RH, ZS[NZ - 1] + RH, 0, W, 12);
@@ -119,6 +126,10 @@ export function buildWorld(scene) {
   for (const e of edges) {
     const a = nodes[e.a], b = nodes[e.b], hz = a.z === b.z, s = (hz ? a.x : a.z) + RH, t = (hz ? b.x : b.z) - RH, c = hz ? a.z : a.x;
     const strip = (u0, u1, v0, v1, col) => hz ? B.peinture.top(u0, c + v0, u1, c + v1, .012, col) : B.peinture.top(c + v0, u0, c + v1, u1, .012, col);
+    const wear = (v, wd) => { const A = hz ? [[s - 6, .008, c + v + wd], [t + 6, .008, c + v + wd], [t + 6, .008, c + v - wd], [s - 6, .008, c + v - wd]] : [[c + v - wd, .008, t + 6], [c + v + wd, .008, t + 6], [c + v + wd, .008, s - 6], [c + v - wd, .008, s - 6]]; hz ? B.usure.quad(A[1], A[2], A[3], A[0], W) : B.usure.quad(...A, W); };
+    for (const v of [-4.2, -2.6, 2.6, 4.2]) wear(v, .42); wear(3.4, 1.1); wear(-3.4, 1.1);
+    for (let k = 0; k < 3; k++) { const u = s + 10 + R() * (t - s - 20), v = R() < .5 ? -1.3 : 1.3, g = new THREE.CylinderGeometry(.42, .42, .02, 20); g.translate(hz ? u : c + v, .006, hz ? c + v : u); B.metal.geo(g, rgb('#4a4743')); }
+    for (const v of [-7.75, 7.75]) { const u = s + 14 + R() * 20; hz ? B.metal.box(u, -.1, c + v - .22, u + 1, .012, c + v + .22, rgb('#2b2a28')) : B.metal.box(c + v - .22, -.1, u, c + v + .22, .012, u + 1, rgb('#2b2a28')); }
     for (let u = s + 7; u < t - 8; u += 7) strip(u, u + 3.4, -.1, .1, yellow);
     for (const v of [-5.75, 5.75]) strip(s + 7, t - 7, v - .06, v + .06, cream);
     for (const [u, sg] of [[s + 1, 1], [t - 4, -1]]) { for (let v = -7; v < 7; v += 1.6) strip(u, u + 3, v, v + .8, cream); const v0 = (sg > 0) === hz ? -5.6 : .2; sg > 0 ? strip(u + 4, u + 4.4, v0, v0 + 5.4, cream) : strip(u - 1.4, u - 1, v0, v0 + 5.4, cream); }
@@ -185,6 +196,7 @@ export function buildWorld(scene) {
     for (let z = z0 + 14; z < z1 - 10; z += 15) for (const x of [x0 + 1.2, x1 - 1.2]) if (!(t === 'K' && Math.abs(z - (z0 + z1) / 2) < 10)) (Math.round((z - z0) / 15) % 2 ? palm(x, z) : lamps.push([x, z, x < (x0 + x1) / 2 ? -Math.PI / 2 : Math.PI / 2]));
     if (t === 'K') { parking(a, c, b, d); continue; }
     if (t === 'P') {
+      for (let k = 0; k < 420; k++) { const x = a + R() * w, z = c + R() * h; if (Math.abs(x - (a + b) / 2) > 2 && Math.abs(z - (c + d) / 2) > 2) tufts.push([x, z]); }
       B.pelouse.top(a, c, b, d, .17, W, 9); const mx = (a + b) / 2, mz = (c + d) / 2;
       B.trottoir.top(mx - 1.6, c, mx + 1.6, d, .18, [1, .93, .8]); B.trottoir.top(a, mz - 1.6, b, mz + 1.6, .18, [1, .93, .8]);
       const f = new THREE.CylinderGeometry(6, 6.3, .7, 32); f.translate(mx, .5, mz); B.uni.geo(f, white); const f2 = new THREE.CylinderGeometry(5.5, 5.5, .1, 32); f2.translate(mx, .82, mz); B.panneau.geo(f2); addBox(mx - 5, mx + 5, mz - 5, mz + 5, .9);
@@ -198,7 +210,7 @@ export function buildWorld(scene) {
       }
       for (let x = a + 6; x < b; x += 14) palm(x, mz); continue;
     }
-    B.pelouse.top(a, c, b, d, .165, W, 9);
+    B.pelouse.top(a, c, b, d, .165, W, 9); if (t !== 'D') for (let k = 0; k < 170; k++) tufts.push([a + R() * w, c + R() * h]);
     const size = t === 'T' ? 44 : t === 'D' ? 27 : 21, nx = Math.max(1, Math.round(w / size)), nz = Math.max(1, Math.round(h / size)), lw = w / nx, lh = h / nz;
     for (let p = 0; p < nx; p++) for (let q = 0; q < nz; q++) {
       const cx = a + (p + .5) * lw, cz = c + (q + .5) * lh, inner = p > 0 && p < nx - 1 && q > 0 && q < nz - 1;
@@ -246,7 +258,7 @@ export function buildWorld(scene) {
 
   // Assemblage
   M.sable.side = THREE.DoubleSide;
-  for (const k in B) if (B[k].p.length) { const me = new THREE.Mesh(B[k].build(), M[k]); me.receiveShadow = true; me.castShadow = !['asphalte', 'peinture', 'pelouse'].includes(k); scene.add(me); }
+  for (const k in B) if (B[k].p.length) { const me = new THREE.Mesh(B[k].build(), M[k]); me.receiveShadow = true; me.castShadow = !['asphalte', 'peinture', 'pelouse', 'usure'].includes(k); scene.add(me); }
   const be = new THREE.Mesh(beach.build(), M.sable); be.receiveShadow = true; scene.add(be);
   const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
   const inst = (geo, mat, list, f, shadow = true) => { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((o, i) => { f(o, i); im.setMatrixAt(i, mat4.compose(v, q.setFromEuler(e), s)); }); im.castShadow = im.receiveShadow = shadow; im.frustumCulled = false; scene.add(im); return im; };
@@ -255,16 +267,20 @@ export function buildWorld(scene) {
   const tr = new THREE.CylinderGeometry(.17, .3, 1, 8, 8), tp = tr.attributes.position; for (let i = 0; i < tp.count; i++) { const y = tp.getY(i) + .5; tp.setXYZ(i, tp.getX(i) + y * y * .9, y, tp.getZ(i)); } tr.computeVertexNormals();
   const bark = tex(canvas(32, 256, g => { g.fillStyle = '#8d7a62'; g.fillRect(0, 0, 32, 256); for (let y = 0; y < 256; y += 9) { g.fillStyle = y % 2 ? '#6d5b47' : '#a8957a'; g.fillRect(0, y, 32, 4); } }));
   inst(tr, S({ map: bark, roughness: 1 }), palms, o => { v.set(o[0], .1, o[1]); e.set(0, o[3], 0); s.set(1, o[2], 1); });
-  const fr = new Batch(); for (let k = 0; k < 17; k++) { const a = k * 2.399, up = 1.0 - k * .115, L = 3.3 + (k % 3) * .35; let prev = null;
-    for (let i = 0; i <= 6; i++) { const t = i / 6, r = L * t * Math.cos(up * .75), y = L * (Math.sin(up) * t * .75 - t * t * .62), w = .62, c = [Math.cos(a), Math.sin(a)], pts = [[r * c[0] - w * c[1], y - .2, r * c[1] + w * c[0]], [r * c[0], y, r * c[1]], [r * c[0] + w * c[1], y - .2, r * c[1] - w * c[0]]];
-      if (prev) { const t0 = (i - 1) / 6, sh = .72 + .28 * t, col = [sh, sh, sh]; fr.quad(prev[0], prev[1], pts[1], pts[0], col, [0, t0, .5, t]); fr.quad(prev[1], prev[2], pts[2], pts[1], col, [.5, t0, 1, t]); // uv : u en travers, v le long
+  const fr = new Batch(); for (let k = 0; k < 30; k++) { const a = k * 2.399, up = 1.15 - k * .083, L = 3.1 + (k % 4) * .3, dead = k > 24; let prev = null;
+    for (let i = 0; i <= 5; i++) { const t = i / 5, r = L * t * Math.cos(up * .75), y = L * (Math.sin(up) * t * .75 - t * t * .62), w = .66 * (dead ? .7 : 1), c = [Math.cos(a), Math.sin(a)], pts = [[r * c[0] - w * c[1], y - .3, r * c[1] + w * c[0]], [r * c[0], y, r * c[1]], [r * c[0] + w * c[1], y - .3, r * c[1] - w * c[0]]];
+      if (prev) { const t0 = (i - 1) / 5, sh = (.5 + .5 * t) * (1 - k * .012), col = dead ? [1.5 * sh, .95 * sh, .8 * sh] : [sh, sh, sh]; fr.quad(prev[0], prev[1], pts[1], pts[0], col, [0, t0, .5, t]); fr.quad(prev[1], prev[2], pts[2], pts[1], col, [.5, t0, 1, t]); // uv : u en travers, v le long
       } prev = pts; } }
-  const leaf = S({ map: T.palme, alphaTest: .4, side: 2, roughness: .75, vertexColors: true });
+  const leaf = S({ map: T.palme, alphaTest: .35, alphaToCoverage: true, side: 2, roughness: .62, vertexColors: true });
   world.wind = { value: 0 };
   leaf.onBeforeCompile = sh => { sh.uniforms.uT = world.wind; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat wd=length(position.xz);transformed.y+=sin(uT*1.6+instanceMatrix[3][0]*.3+position.x*.8)*.045*wd;transformed.x+=sin(uT*1.1+instanceMatrix[3][2]*.2)*.03*wd;'); };
   inst(fr.build(), leaf, palms, o => { v.set(o[0] + Math.cos(o[3]) * .9, o[2] + .05, o[1] - Math.sin(o[3]) * .9); e.set(0, o[3] * 2, 0); s.setScalar(.95 + o[2] * .025); });
-  const bg = new THREE.IcosahedronGeometry(1, 3), bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { v.fromBufferAttribute(bp, i); const n = 1 + .13 * Math.sin(v.x * 9 + v.y * 5) * Math.cos(v.z * 8 - v.y * 7) + .06 * Math.sin(v.x * 23 + v.z * 19); bp.setXYZ(i, v.x * n, v.y * n * .8, v.z * n); } bg.computeVertexNormals();
-  inst(bg, S({ map: T.feuillage, roughness: .9 }), bushes, o => { v.set(o[0], .45 * o[2], o[1]); e.set(0, o[0] * 3, 0); s.setScalar(o[2]); });
+  // Buissons : amas de feuilles, éclairés comme un volume
+  const bb = new Batch(), vn = new THREE.Vector3(), vu = new THREE.Vector3(), vr = new THREE.Vector3();
+  for (let k = 0; k < 46; k++) { const y = 1 - k / 46 * 1.45, r = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.399; vn.set(Math.cos(a) * r, y, Math.sin(a) * r).normalize(); vr.set(Math.sin(k * 5.1), Math.sin(k * 3.3) * .6, Math.cos(k * 4.7)).cross(vn).normalize(); vu.crossVectors(vn, vr); const n = [vn.x, vn.y * .8 + .25, vn.z], q = .5, z = .62 + (k % 3) * .1, P4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const l = i * j * .12; return [vn.x * (z + l) + (vr.x * i + vu.x * j) * q, vn.y * (z + l) * .8 + (vr.y * i + vu.y * j) * q, vn.z * (z + l) + (vr.z * i + vu.z * j) * q]; }), sh = .5 + .5 * clamp(vn.y + .45, 0, 1), c = [sh, sh, sh]; bb.tri(P4[0], P4[1], P4[2], c, [0, 0, 1, 0, 1, 1], [n, n, n]); bb.tri(P4[0], P4[2], P4[3], c, [0, 0, 1, 1, 0, 1], [n, n, n]); }
+  const bu = inst(bb.build(), S({ map: T.feuille, alphaTest: .4, alphaToCoverage: true, side: 2, roughness: .8, vertexColors: true }), bushes, o => { v.set(o[0], .5 * o[2], o[1]); e.set(0, o[0] * 3, 0); s.setScalar(o[2] * 1.05); }); bu.castShadow = false;
+  const gb = new Batch(), up3 = [[0, 1, 0], [0, 1, 0], [0, 1, 0]]; for (const a of [0, 1.05, 2.1]) { const x = Math.cos(a) * .42, z = Math.sin(a) * .42, A = [-x, 0, -z], C = [x, 0, z], D2 = [x, .36, z], E = [-x, .36, -z]; gb.tri(A, C, D2, W, [0, 0, 1, 0, 1, 1], up3); gb.tri(A, D2, E, W, [0, 0, 1, 1, 0, 1], up3); gb.tri(C, A, E, W, [1, 0, 0, 0, 0, 1], up3); gb.tri(C, E, D2, W, [1, 0, 0, 1, 1, 1], up3); }
+  const gr = inst(gb.build(), S({ map: T.herbe, alphaTest: .35, alphaToCoverage: true, roughness: 1, vertexColors: true }), tufts, o => { v.set(o[0], .16, o[1]); e.set(0, o[0] * 7, 0); s.setScalar(.7 + (o[1] * 13 % 1 + 1) % 1 * .6); }); gr.castShadow = false;
   // Lampadaires cassables
   const lb = new Batch(); lb.box(-.07, 0, -.07, .07, 6.4, .07, rgb('#3e5257')); lb.beam([0, 6.3, 0], [0, 6.6, 1.9], .09, .09, rgb('#3e5257')); lb.box(-.16, 6.48, 1.4, .16, 6.6, 2.3, rgb('#e9e4d4'));
   const lm = inst(lb.build(), M.metal, lamps, o => { v.set(o[0], .1, o[1]); e.set(0, o[2], 0); s.set(1, 1, 1); });

@@ -13,11 +13,13 @@ export const TYPES = {
 };
 TYPES.taxi = { ...TYPES.brisote, name: 'Taxi Azur', taxi: 1, value: 700 };
 TYPES.garde = { ...TYPES.brisote, name: 'Brisote de la Garde', max: 42, acc: 12.5, police: 1, value: 1500 };
-export const PAINTS = ['#f3efe6', '#1d2b33', '#c8402f', '#1c7f86', '#e6a93a', '#8f9ba0', '#23507c', '#e78b72', '#4f6a4d', '#b7d3d1'];
+export const PAINTS = ['#dedbd3', '#14191c', '#8e2119', '#155a60', '#b9822a', '#7c8589', '#1b3654', '#3a3d3f', '#39493a', '#a9b2b3'];
 
 const geoCache = {}, black = rgb('#14181a'), chrome = rgb('#aab2b3');
 function loft(b, st, W, col, taper = 0, n = 4.5) {
-  const K = 20, ring = st.map(([z, w, y0, y1]) => Array.from({ length: K }, (_, k) => { const a = k / K * Math.PI * 2 + .157, c = Math.cos(a), s = Math.sin(a), yy = Math.sign(s) * Math.abs(s) ** (2 / n) * .5 + .5; return [Math.sign(c) * Math.abs(c) ** (2 / n) * W / 2 * w * (1 - taper * yy * Math.min(1, (y1 - y0) / .5)), y0 + (y1 - y0) * yy, z]; }));
+  if (!st.raw && st.length > 5) { // carrosserie lissée entre les sections
+    const q = st; st = []; for (let i = 0; i < q.length - 1; i++) { const [a, c, d, e] = [q[Math.max(0, i - 1)], q[i], q[i + 1], q[Math.min(q.length - 1, i + 2)]]; for (let k = 0; k < 4; k++) { const t = k / 4, u = t * t, w3 = u * t; st.push(c.map((_, j) => { const sd = (x, y) => x * y <= 0 ? 0 : Math.sign(x) * Math.min(Math.abs(x), Math.abs(y)), z = d[0] - c[0]; if (!j) return c[0] + z * t; const s0 = (d[j] - c[j]) / z, sp = (c[j] - a[j]) / ((c[0] - a[0]) || 1e9), sn = (e[j] - d[j]) / ((e[0] - d[0]) || 1e9), m0 = sd(s0, sp) * z, m1 = sd(s0, sn) * z; return (2 * w3 - 3 * u + 1) * c[j] + (w3 - 2 * u + t) * m0 + (3 * u - 2 * w3) * d[j] + (w3 - u) * m1; })); } } st.push(q[q.length - 1]); }
+  const K = 32, ring = st.map(([z, w, y0, y1]) => Array.from({ length: K }, (_, k) => { const a = k / K * Math.PI * 2 + .098, c = Math.cos(a), s = Math.sin(a), yy = Math.sign(s) * Math.abs(s) ** (2 / n) * .5 + .5; return [Math.sign(c) * Math.abs(c) ** (2 / n) * W / 2 * w * (1 - taper * yy * Math.min(1, (y1 - y0) / .5)), y0 + (y1 - y0) * yy, z]; }));
   const g = new THREE.BufferGeometry(), p = [], ix = []; ring.forEach(r => r.forEach(v => p.push(...v)));
   for (let s = 0; s < st.length - 1; s++) for (let k = 0; k < K; k++) { const a = s * K + k, c = s * K + (k + 1) % K, d = a + K, e = c + K; ix.push(a, c, d, c, e, d); }
   for (const [s, f] of [[0, 1], [st.length - 1, 0]]) { const o = p.length / 3; ring[s].forEach(v => p.push(...v)); for (let k = 1; k < K - 1; k++) f ? ix.push(o, o + k + 1, o + k) : ix.push(o, o + k, o + k + 1); }
@@ -59,7 +61,7 @@ function initMats() {
   mats.b0 = new THREE.MeshStandardMaterial({ color: '#a51210', roughness: .2, emissive: '#5a0604' }); mats.b1 = new THREE.MeshStandardMaterial({ color: '#ff2a1c', emissive: '#ff2010', emissiveIntensity: 2.4 });
   mats.burnt = new THREE.MeshStandardMaterial({ color: '#191817', roughness: 1 }); mats.paint = {}; mats.l1 = new THREE.MeshBasicMaterial({ color: '#2fb8ff', toneMapped: false }); mats.l2 = new THREE.MeshBasicMaterial({ color: '#ff9a2f', toneMapped: false }); mats.l0 = new THREE.MeshStandardMaterial({ color: '#33464b', roughness: .2 });
 }
-const paintMat = c => mats.paint[c] ||= new THREE.MeshPhysicalMaterial({ color: c, roughness: .34, metalness: .35, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1.1 });
+const paintMat = c => mats.paint[c] ||= new THREE.MeshPhysicalMaterial({ color: c, roughness: .38, metalness: .45, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.25 });
 
 export const cars = []; let scene;
 export function initVehicles(s) { scene = s; initMats(); }

@@ -13,29 +13,54 @@ import { G, crime, setWanted, save, load, wipe, prefs, savePrefs } from './state
 const touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
 // --- rendu ---
 const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .15, 1600), SUN = new THREE.Vector3(-.62, .56, .55).normalize(); scene.fog = new THREE.FogExp2('#cfd9d2', .00115);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .15, 1600), SUN = new THREE.Vector3(-.62, .56, .55).normalize(); scene.fog = new THREE.FogExp2('#aebfc6', .00125);
 const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;uniform vec3 sun;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-void main(){vec3 v=normalize(d);float y=max(v.y,0.),s=max(dot(v,sun),0.);vec3 c=mix(vec3(.62,.8,.83),vec3(.07,.27,.5),pow(y,.52));c=mix(c,vec3(1.,.83,.6),pow(s,5.)*.35*(1.-y));
+void main(){vec3 v=normalize(d);float y=max(v.y,0.),s=max(dot(v,sun),0.);vec3 c=mix(vec3(.55,.68,.75),vec3(.045,.17,.36),pow(y,.45));c=mix(c,vec3(1.,.83,.6),pow(s,5.)*.35*(1.-y));
 vec2 q=v.xz/(v.y+.12)*1.5;float f=n(q)*.5+n(q*2.1+3.)*.27+n(q*4.3)*.14+n(q*9.)*.09;float k=smoothstep(.55,.82,f)*smoothstep(.02,.22,v.y);c=mix(c,vec3(1.,.96,.9),k*.75);c+=vec3(1.,.85,.6)*(pow(s,900.)*14.+pow(s,60.)*.35);gl_FragColor=vec4(c,1.);}` });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 20), skyMat); sky.frustumCulled = false; scene.add(sky);
 { // environnement pour les reflets : ciel, sol clair et silhouettes d'immeubles
   const e = new THREE.Scene(); e.add(new THREE.Mesh(new THREE.SphereGeometry(90, 32, 20), skyMat)); const g = new THREE.Mesh(new THREE.CircleGeometry(88, 32), new THREE.MeshBasicMaterial({ color: '#77736a' })); g.rotation.x = -Math.PI / 2; g.position.y = -4; e.add(g);
   for (let i = 0; i < 16; i++) { const a = i * .3927 + .1, h = 8 + (i * 7 % 5) * 7, b = new THREE.Mesh(new THREE.BoxGeometry(12, h, 12), new THREE.MeshBasicMaterial({ color: ['#c9c2b4', '#5a7684', '#e2d3bd'][i % 3] })); b.position.set(Math.cos(a) * 62, h / 2 - 4, Math.sin(a) * 62); b.lookAt(0, h / 2 - 4, 0); e.add(b); }
-  const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(e, .01, .1, 200).texture; scene.environmentIntensity = .75; }
-const sun = new THREE.DirectionalLight('#ffdba6', 4.2); sun.castShadow = true; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; Object.assign(sun.shadow.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 10, far: 420 }); scene.add(sun, sun.target); scene.add(new THREE.HemisphereLight('#cfe3e8', '#c09a68', .6));
-// Passe finale : flou radial selon la vitesse, contraste chaud, vignette
-const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: null }, blur: { value: 0 }, asp: { value: 1 }, hurt: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 u;uniform sampler2D t;uniform float blur,asp,hurt;
+  const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(e, .01, .1, 200).texture; scene.environmentIntensity = 1.15; }
+const sun = new THREE.DirectionalLight('#ffd7a0', 5.2); sun.castShadow = true; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; Object.assign(sun.shadow.camera, { left: -85, right: 85, top: 85, bottom: -85, near: 10, far: 420 }); scene.add(sun, sun.target); scene.add(new THREE.HemisphereLight('#c4dcea', '#a88c66', 1.15));
+// Post-traitement : occlusion ambiante (ombres de contact), halo lumineux, flou de vitesse, étalonnage
+const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', pass = (u, f) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: VS, fragmentShader: f });
+const aoM = pass({ d: { value: null }, k: { value: new THREE.Vector4() } }, `varying vec2 u;uniform sampler2D d;uniform vec4 k; // near, far, tan, aspect
+float lz(vec2 p){float z=texture2D(d,p).r*2.-1.;return 2.*k.x*k.y/(k.y+k.x-z*(k.y-k.x));}vec3 P(vec2 p){float z=lz(p);return vec3((p*2.-1.)*k.z*vec2(k.w,1.)*z,-z);}
+void main(){vec3 p=P(u);if(-p.z>140.){gl_FragColor=vec4(1.);return;}vec3 n=normalize(cross(dFdx(p),dFdy(p)));vec2 c=mod(gl_FragCoord.xy,4.);float r0=(c.x+c.y*4.+mod(c.x*7.+c.y*3.,16.))/32.*6.283,R=1.1,s=min(.16,R/(-p.z*k.z*2.)),o=0.;
+for(int i=0;i<14;i++){float f=(float(i)+.5)/14.,a=r0+float(i)*2.4;vec2 q=u+vec2(cos(a)/k.w,sin(a))*s*f;vec3 v=P(q)-p;float l=dot(v,v);o+=max(0.,dot(n,v)/sqrt(l+.0001)-.12-.0015*-p.z)*smoothstep(R*R*2.2,0.,l);}
+gl_FragColor=vec4(vec3(mix(clamp(1.-o/14.*2.3,0.,1.),1.,smoothstep(80.,140.,-p.z))),1.);}`);
+const brM = pass({ t: { value: null } }, 'varying vec2 u;uniform sampler2D t;void main(){vec3 c=min(texture2D(t,u).rgb,vec3(20.));float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(1.1,3.2,l),1.);}');
+const blM = pass({ t: { value: null }, d: { value: new THREE.Vector2() } }, 'varying vec2 u;uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,u).rgb*.2;for(int i=1;i<6;i++){float f=float(i);c+=(texture2D(t,u+d*f*1.6).rgb+texture2D(t,u-d*f*1.6).rgb)*(.2-.028*f)*.86;}gl_FragColor=vec4(c*.72,1.);}');
+const fin = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: null }, ao: { value: null }, bl: { value: null }, hq: { value: 0 }, px: { value: new THREE.Vector2() }, blur: { value: 0 }, asp: { value: 1 }, hurt: { value: 0 }, tm: { value: 0 } }, vertexShader: VS, fragmentShader: `varying vec2 u;uniform sampler2D t,ao,bl;uniform float blur,asp,hurt,hq,tm;uniform vec2 px;
 void main(){vec2 c=u-vec2(.5,.46);float r=length(c*vec2(asp,1.));float k=blur*smoothstep(.22,.95,r);vec3 s=vec3(0.);for(int i=0;i<9;i++)s+=min(texture2D(t,u-c*k*float(i)/8.).rgb,vec3(12.));s/=9.;
+if(hq>.5){float a=0.;for(int i=0;i<4;i++)for(int j=0;j<4;j++)a+=texture2D(ao,u+(vec2(float(i),float(j))-1.5)*px).r;a/=16.;a=mix(a,1.,smoothstep(.0,.05,k));float l=dot(s,vec3(.3,.59,.11));s*=mix(a,1.,smoothstep(.6,2.5,l)*.6);s+=texture2D(bl,u).rgb*.16;}
 gl_FragColor=vec4(s,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-vec3 o=gl_FragColor.rgb;float l=dot(o,vec3(.3,.59,.11));o=mix(vec3(l),o,1.14);o=mix(o*vec3(1.,1.,1.),o*vec3(1.06,1.01,.93),smoothstep(.1,.8,l));o=mix(o,o*o*(3.-2.*o),.32);o*=1.-.34*smoothstep(.45,1.15,r);o=mix(o,vec3(.62,.12,.08),hurt*smoothstep(.3,1.,r));gl_FragColor=vec4(o,1.);}` })); quad.frustumCulled = false;
-const pScene = new THREE.Scene(), pCam = new THREE.Camera(); pScene.add(quad); let rt; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .92;
-function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, prefs.hq ? (touch ? 1.4 : 1.75) : .85); R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); rt?.dispose(); rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: prefs.hq ? 4 : 0 }); quad.material.uniforms.t.value = rt.texture; quad.material.uniforms.asp.value = w / h; sun.shadow.mapSize.setScalar(prefs.hq && !touch ? 2048 : 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+vec3 o=clamp(gl_FragColor.rgb,0.,1.);float l=dot(o,vec3(.3,.59,.11));o=mix(vec3(l),o,.94);o=mix(o*vec3(.95,1.,1.03),o*vec3(1.045,1.,.94),smoothstep(.08,.75,l));o=mix(o,o*o*(3.-2.*o),.36);o*=1.-.32*smoothstep(.45,1.2,r);
+o+=(fract(sin(dot(gl_FragCoord.xy+tm,vec2(12.9898,78.233)))*43758.5453)-.5)*.022;o=mix(o,vec3(.45,.07,.05),hurt*smoothstep(.3,1.,r));gl_FragColor=vec4(o,1.);}` });
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fin); quad.frustumCulled = false;
+const pScene = new THREE.Scene(), pCam = new THREE.Camera(); pScene.add(quad); let rt, aoT, b1, b2; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
+const blit = (m, to) => { quad.material = m; R.setRenderTarget(to); R.render(pScene, pCam); };
+function resize() {
+  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, prefs.hq ? (touch ? 1.4 : 1.75) : .85), W = Math.round(w * pr), H = Math.round(h * pr); R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  for (const o of [rt, aoT, b1, b2]) o?.dispose(); rt?.depthTexture?.dispose(); rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: prefs.hq ? 4 : 0 });
+  if (prefs.hq) { rt.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); const a = Math.round(W / (touch ? 2 : 1.5)), b = Math.round(H / (touch ? 2 : 1.5)); aoT = new THREE.WebGLRenderTarget(a, b, { depthBuffer: false }); b1 = new THREE.WebGLRenderTarget(W >> 2, H >> 2, { type: THREE.HalfFloatType, depthBuffer: false }); b2 = b1.clone(); aoM.uniforms.d.value = rt.depthTexture; fin.uniforms.ao.value = aoT.texture; fin.uniforms.bl.value = b1.texture; fin.uniforms.px.value.set(1 / a, 1 / b); }
+  fin.uniforms.hq.value = prefs.hq ? 1 : 0; fin.uniforms.t.value = rt.texture; fin.uniforms.asp.value = w / h; sun.shadow.mapSize.setScalar(prefs.hq ? (touch ? 1536 : 3072) : 1024); sun.shadow.map?.dispose(); sun.shadow.map = null;
+}
+function post() {
+  if (prefs.hq) { aoM.uniforms.k.value.set(cam.near, cam.far, Math.tan(cam.fov * Math.PI / 360), cam.aspect); blit(aoM, aoT); brM.uniforms.t.value = rt.texture; blit(brM, b1); for (const q of [1, 2.6]) { blM.uniforms.t.value = b1.texture; blM.uniforms.d.value.set(q / b1.width, 0); blit(blM, b2); blM.uniforms.t.value = b2.texture; blM.uniforms.d.value.set(0, q / b1.height); blit(blM, b1); } }
+  fin.uniforms.tm.value = G.t % 10; blit(fin, null);
+}
 addEventListener('resize', resize); resize();
 
-buildWorld(scene); initVehicles(scene); initPeds(scene); initPolice(scene); initFx(scene); initHud(); setVolume(prefs.vol);
+buildWorld(scene);
+{ // les carrosseries et les vitres reflètent la vraie ville, capturée une fois au carrefour
+  const crt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.5, 1600, crt); cc.position.set(62, 4, -110); sky.position.copy(cc.position); sun.target.position.set(62, 0, -110); sun.position.copy(sun.target.position).addScaledVector(SUN, 220); scene.add(cc); cc.update(R, scene); scene.remove(cc);
+  const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromCubemap(crt.texture).texture; crt.dispose(); }
+initVehicles(scene); initPeds(scene); initPolice(scene); initFx(scene); initHud(); setVolume(prefs.vol);
 
 // --- joueur ---
 export const WEAPONS = {
@@ -169,7 +194,7 @@ let lt = 0, sv = 0; function step(dt) {
 }
 function draw(dt) {
   stepCam(dt); cam.updateMatrixWorld(); fr.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); sky.position.copy(cam.position); const f = state === 'menu' ? { x: 200, z: 30 } : { x: P.x + Math.sin(yaw) * 38, z: P.z + Math.cos(yaw) * 38 }, q = .5; sun.target.position.set(Math.round(f.x / q) * q, 0, Math.round(f.z / q) * q); sun.position.copy(sun.target.position).addScaledVector(SUN, 220);
-  const u = quad.material.uniforms; u.blur.value = P.car && state === 'play' ? clamp((P.car.speed - 9) / 32, 0, 1) * .17 : 0; u.hurt.value = Math.max(hurt * .55, state === 'play' ? clamp((25 - P.hp) / 25, 0, 1) * .45 : 0); R.setRenderTarget(rt); R.render(scene, cam); R.setRenderTarget(null); R.render(pScene, pCam);
+  const u = fin.uniforms; u.blur.value = P.car && state === 'play' ? clamp((P.car.speed - 9) / 32, 0, 1) * .17 : 0; u.hurt.value = Math.max(hurt * .55, state === 'play' ? clamp((25 - P.hp) / 25, 0, 1) * .45 : 0); R.setRenderTarget(rt); R.render(scene, cam); post();
   if (state === 'play') { drawMini(dt); updateHud(dt, WEAPONS[P.weapon]); }
   let si = 0; for (const c of cars) if (c.siren && c.ai) si = Math.max(si, 1 - dist(c.x, c.z, P.x, P.z) / 130); updateAudio({ driving: !!P.car && !P.car.dead, speed: P.car ? P.car.speed : 0, throttle: P.car ? Math.abs(P.car.throttle) : 0, siren: active() ? Math.max(0, si) : 0, sea: clamp((P.x - BX + 90) / 120, 0, 1) }, G.t);
 }

@@ -4,24 +4,24 @@ import { cars } from './vehicles.js';
 import { G, crime } from './state.js';
 import { sfx } from './audio.js';
 
-const skins = ['#f0c7a2', '#d9a27a', '#a8714b', '#6f4630', '#e6b48c'], tops = ['#f3efe6', '#e4644b', '#1f8f8b', '#f0b13f', '#2f6d9b', '#e9a9a0', '#33464b', '#7fa35c'], legs = ['#33464b', '#c9b48c', '#46647c', '#efe6d2', '#5b4a3c'], hairs = ['#231a16', '#5a3a22', '#c79a55', '#8d8780', '#3a2430'];
+const skins = ['#f0c7a2', '#d9a27a', '#a8714b', '#6f4630', '#e6b48c'], tops = ['#d8d4ca', '#9c4433', '#2d6664', '#b98a3c', '#31536f', '#b98a80', '#2b3437', '#66794e'], legs = ['#33464b', '#c9b48c', '#46647c', '#efe6d2', '#5b4a3c'], hairs = ['#231a16', '#5a3a22', '#c79a55', '#8d8780', '#3a2430'];
 let mat, scene; const cache = new Map();
-const caps = (b, r, l, x, y, z, c, sx = 1, sz = 1) => { const g = new THREE.CapsuleGeometry(r, l, 4, 10); g.scale(sx, 1, sz); g.translate(x, y, z); b.geo(g, rgb(c)); };
+const caps = (b, r, l, x, y, z, c, sx = 1, sz = 1, tp = 1) => { const g = new THREE.CapsuleGeometry(r, l, 6, 16); if (tp !== 1) { const p = g.attributes.position, H = l / 2 + r; for (let i = 0; i < p.count; i++) { const k = 1 + (tp - 1) * (.5 - p.getY(i) / H / 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); } g.scale(sx, 1, sz); g.translate(x, y, z); b.geo(g, rgb(c)); };
 function geos(o) {
   const k = JSON.stringify(o); if (cache.has(k)) return cache.get(k);
   const B = new Batch(), U = new Batch(), F = new Batch(), T = new Batch(), S = new Batch();
-  caps(B, .165, .3, 0, 1.22, 0, o.top, 1.22, .8); caps(B, .15, .06, 0, .97, 0, o.leg, 1.15, .85); caps(B, .06, .08, 0, 1.52, 0, o.skin); const h = new THREE.SphereGeometry(.125, 16, 12); h.scale(.88, 1.12, 1); h.translate(0, 1.68, .01); B.geo(h, rgb(o.skin));
+  caps(B, .165, .3, 0, 1.22, 0, o.top, 1.3, .82, .74); caps(B, .15, .06, 0, .97, 0, o.leg, 1.15, .85); caps(B, .06, .08, 0, 1.52, 0, o.skin); const h = new THREE.SphereGeometry(.125, 16, 12); h.scale(.88, 1.12, 1); h.translate(0, 1.68, .01); B.geo(h, rgb(o.skin));
   const hr = new THREE.SphereGeometry(.138, 16, 10, 0, 6.29, 0, 1.75); hr.scale(.92, 1.08, 1.04); hr.rotateX(-.42); hr.translate(0, 1.695, -.012); B.geo(hr, rgb(o.hair)); const no = new THREE.ConeGeometry(.018, .05, 6); no.rotateX(1.3); no.translate(0, 1.67, .135); B.geo(no, rgb(o.skin));
   if (o.long) caps(B, .1, .2, 0, 1.56, -.09, o.hair, 1, .5); if (o.glass) B.box(-.1, 1.69, .1, .1, 1.725, .135, rgb('#10181b'));
   if (o.cop) { const c = new THREE.CylinderGeometry(.155, .13, .08, 16); c.translate(0, 1.8, 0); B.geo(c, rgb('#123f45')); B.box(-.1, 1.76, .08, .1, 1.775, .22, rgb('#10181b')); B.box(-.2, 1.1, -.15, .2, 1.4, .15, rgb('#157a76')); B.box(-.205, 1.2, -.155, .205, 1.24, .155, rgb('#f0b13f')); }
-  if (o.bag) { B.box(-.17, 1.1, -.29, .17, 1.45, -.12, rgb('#e4644b')); B.box(-.172, 1.3, -.292, .172, 1.33, -.12, rgb('#fff3dc')); }
-  caps(U, .055, .2, 0, -.14, 0, o.top); caps(F, .044, .19, 0, -.13, 0, o.sleeve ? o.top : o.skin); const ha = new THREE.SphereGeometry(.052, 8, 8); ha.translate(0, -.27, 0); F.geo(ha, rgb(o.skin));
-  caps(T, .082, .3, 0, -.21, 0, o.leg); caps(S, .058, .32, 0, -.2, 0, o.short ? o.skin : o.leg); S.box(-.055, -.47, -.08, .055, -.385, .17, rgb(o.shoe || '#f3efe6'));
+  if (o.bag) { B.box(-.17, 1.1, -.29, .17, 1.45, -.12, rgb('#a5432e')); B.box(-.172, 1.3, -.292, .172, 1.33, -.12, rgb('#fff3dc')); }
+  caps(U, .055, .2, 0, -.14, 0, o.top, 1, 1, .8); caps(F, .044, .19, 0, -.13, 0, o.sleeve ? o.top : o.skin, 1, 1, .68); const ha = new THREE.SphereGeometry(.052, 8, 8); ha.translate(0, -.27, 0); F.geo(ha, rgb(o.skin));
+  caps(T, .082, .3, 0, -.21, 0, o.leg, 1, 1, .72); caps(S, .058, .32, 0, -.2, 0, o.short ? o.skin : o.leg, 1, 1, .66); S.box(-.055, -.47, -.08, .055, -.385, .17, rgb(o.shoe || '#f3efe6'));
   const r = [B, U, F, T, S].map(b => b.build()); cache.set(k, r); return r;
 }
 export const LOOKS = Array.from({ length: 14 }, (_, i) => ({ skin: skins[i % 5], top: tops[(i * 3 + 1) % 8], leg: legs[(i * 2) % 5], hair: hairs[(i * 4 + 1) % 5], long: i % 3 === 0, short: i % 2 === 0, glass: i % 4 === 1 }));
 export const COP = { skin: skins[1], top: '#1d5a60', leg: '#123a40', hair: hairs[0], cop: 1, sleeve: 1, shoe: '#10181b' };
-export const HERO = { skin: skins[1], top: '#f0b13f', leg: '#23434a', hair: hairs[0], bag: 1, long: 1, shoe: '#e4644b' };
+export const HERO = { skin: skins[1], top: '#c08a34', leg: '#1f2f36', hair: hairs[0], bag: 1, long: 1, shoe: '#c9c3b6' };
 export class Rig {
   constructor(o) {
     const [b, u, f, t, s] = geos(o), g = this.g = new THREE.Group(); g.rotation.order = 'YXZ'; const mk = (geo, p, x = 0, y = 0) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.position.set(x, y, 0); p.add(m); return m; };
