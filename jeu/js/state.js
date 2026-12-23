@@ -12,5 +12,5 @@ export function save() {
 }
 export function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
 export function wipe() { try { localStorage.removeItem(KEY); } catch { /* stockage indisponible */ } }
-export const prefs = (() => { const d = { sens: 1, vol: .6, hq: true, dof: true, tod: 'soir' }; try { return { ...d, ...JSON.parse(localStorage.getItem(KEY + '.prefs')) }; } catch { return d; } })();
+export const prefs = (() => { const d = { sens: 1, vol: .6, hq: true, dof: true, tod: 'nuit', v: 2 }; try { const o = JSON.parse(localStorage.getItem(KEY + '.prefs')) || {}; if (o.v !== 2) { delete o.tod; o.v = 2; } return { ...d, ...o }; } catch { return d; } })();
 export function savePrefs() { try { localStorage.setItem(KEY + '.prefs', JSON.stringify(prefs)); } catch { /* idem */ } }

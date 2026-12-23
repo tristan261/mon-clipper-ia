@@ -1,15 +1,18 @@
 // Personnages : corps, peaux, vêtements et coiffures MakeHuman (CC0) assemblés pour le jeu, reliés à un squelette de 11 os.
 import { THREE } from './util.js';
-export const IDS = ['maelle', 'garde', ...Array.from({ length: 10 }, (_, i) => 'p' + i)];
+export const IDS = ['solano', 'garde', ...Array.from({ length: 10 }, (_, i) => 'p' + i)];
 const dec = (s, T) => new T(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer), D = {}, TL = new THREE.TextureLoader();
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], down = new THREE.Vector3(0, -1, 0);
 async function charger(id) {
   const j = await (await fetch(`persos/${id}.json`)).json(), g = new THREE.BufferGeometry(), A = (k, T, n, norm) => new THREE.BufferAttribute(dec(j[k], T), n, norm);
   g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(dec(j.p, Int16Array), v => v / 16000), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(dec(j.nn, Int8Array), v => v / 127), 3)); g.setAttribute('uv', A('uv', Uint16Array, 2, true)); g.setAttribute('skinIndex', A('si', Uint8Array, 4)); g.setAttribute('skinWeight', A('sw', Uint8Array, 4, true)); g.setIndex(A('i', j.big ? Uint32Array : Uint16Array, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
   g.lods = [g, ...['i1', 'i2'].map(k => { const l = new THREE.BufferGeometry(); for (const n in g.attributes) l.setAttribute(n, g.attributes[n]); l.setIndex(A(k, j.big ? Uint32Array : Uint16Array, 1)); l.boundingSphere = g.boundingSphere; return l; })];
-  const map = await TL.loadAsync(`persos/${id}.webp`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const hero = id === 'maelle', m = new THREE.MeshStandardMaterial({ map, roughness: .66, side: 2, alphaTest: .3, alphaToCoverage: true }); m.shadowSide = THREE.FrontSide; if (hero) { m.normalMap = await TL.loadAsync(`persos/${id}_n.webp`); m.normalScale.set(.8, .8); }
+  const map = await TL.loadAsync(`persos/${id}.webp`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const hero = id === 'solano', m = new THREE.MeshStandardMaterial({ map, roughness: .66, side: 2, alphaTest: .3, alphaToCoverage: true }); m.shadowSide = THREE.FrontSide; if (hero) { m.normalMap = await TL.loadAsync(`persos/${id}_n.webp`); m.normalScale.set(.8, .8); }
   // Peau : lumière qui traverse légèrement (zones rasantes plus chaudes)
-  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vMapUv.x<.5&&vMapUv.y>.3334){roughnessFactor=.5;float f=1.-abs(dot(normalize(vViewPosition),normal));totalEmissiveRadiance+=diffuseColor.rgb*vec3(.09,.03,.018)*(.35+f*f);}').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness;'); };
+  m.onBeforeCompile = sh => { sh.fragmentShader = `float gr(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 v=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1.,0.),vec2(127.1,311.7)),dot(i+vec2(0.,1.),vec2(127.1,311.7)),dot(i+1.,vec2(127.1,311.7))))*43758.5453);return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);}
+float relief(vec2 u,float peau){return peau>.5?gr(u*1500.)*.6+gr(u*700.)*.5+gr(u*190.)*.7:(sin(u.x*5200.)*sin(u.y*5200.))*.22+gr(u*620.)*.5+gr(u*60.)*2.6;}
+` + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{float net=1.-smoothstep(.35,1.1,max(length(dFdx(vMapUv)),length(dFdy(vMapUv)))*1500.);if(net>0.){float a=relief(vMapUv,peau);vec2 dh=vec2(relief(vMapUv+dFdx(vMapUv),peau)-a,relief(vMapUv+dFdy(vMapUv),peau)-a)*net*(peau>.5?.0005:.0011);vec3 X=dFdx(-vViewPosition),Y=dFdy(-vViewPosition),R1=cross(Y,normal),R2=cross(normal,X);float D=dot(X,R1);normal=normalize(abs(D)*normal-sign(D)*(dh.x*R1+dh.y*R2));}}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vMapUv.x<.5&&vMapUv.y>.3334){float f=1.-abs(dot(normalize(vViewPosition),normal));totalEmissiveRadiance+=diffuseColor.rgb*vec3(.055,.018,.01)*(.12+f*f);}').replace('#include <roughnessmap_fragment>', 'float peau=step(vMapUv.x,.5)*step(.3334,vMapUv.y),roughnessFactor=peau>.5?mix(.3,.52,gr(vMapUv*46.)*.6+gr(vMapUv*240.)*.4):.8;'); };
   D[id] = { g, m, j };
 }
 await Promise.all(IDS.map(charger));

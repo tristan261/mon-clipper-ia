@@ -7,7 +7,7 @@ import { human } from './body.js';
 
 let mat, scene, capG;
 function casquette() { const H = new Batch(), k = rgb('#123f45'), c = new THREE.CylinderGeometry(.1, .094, .062, 32); c.translate(0, .031, 0); H.geo(c, k); const t = new THREE.CylinderGeometry(.122, .104, .032, 32); t.translate(0, .075, 0); H.geo(t, k); const p = new THREE.CylinderGeometry(.075, .078, .008, 24, 1, false, -1.35, 2.7); p.translate(0, .006, .07); H.geo(p, rgb('#0d1416')); H.box(-.014, .02, .096, .014, .052, .106, rgb('#d9a441')); return H.build(); }
-export const LOOKS = Array.from({ length: 10 }, (_, i) => ({ id: 'p' + i })), COP = { id: 'garde', cop: 1 }, HERO = { id: 'maelle' };
+export const LOOKS = Array.from({ length: 10 }, (_, i) => ({ id: 'p' + i })), COP = { id: 'garde', cop: 1 }, HERO = { id: 'solano' };
 export class Rig {
   constructor(o) {
     const H = human(o.id), { m, B } = H, g = this.g = new THREE.Group(); this.H = H; g.rotation.order = 'YXZ'; g.add(m); this.B = B; this.torso = B[1]; this.head = B[2]; this.arm = [B[3], B[5]]; this.arm[0].fore = B[4]; this.arm[1].fore = B[6]; this.leg = [B[7], B[9]]; this.leg[0].shin = B[8]; this.leg[1].shin = B[10];
@@ -25,7 +25,7 @@ export class Rig {
   pose(dt, sp, o = {}) {
     this.ph += dt * (2.6 + sp * 1.55) * (sp > .2 ? 1 : .35); const a = clamp(sp / 5, 0, 1), sw = sp > .2 ? .35 + a * .55 : 0, s = Math.sin(this.ph * 1.5), c = Math.cos(this.ph * 1.5); this.aim = damp(this.aim, o.aim ? 1 : 0, 14, dt);
     this.leg.forEach((l, i) => { const k = i ? 1 : -1; l.rotation.z = 0; l.rotation.x = o.air ? (i ? -.7 : .35) : -s * k * sw; l.shin.rotation.x = o.air ? .9 : Math.max(0, c * k) * (sp > .2 ? .5 + a : 0) + .05; });
-    this.arm.forEach((r, i) => { const k = i ? 1 : -1; r.rotation.x = o.hands ? -2.7 : s * k * sw * .9; r.rotation.z = k * (o.hands ? .25 : .1); r.fore.rotation.z = 0; r.fore.rotation.x = -.2 - a * 1.15 - (sp < .2 ? Math.sin(this.ph + i) * .02 : 0); });
+    this.arm.forEach((r, i) => { const k = i ? 1 : -1; r.rotation.x = o.hands ? -2.7 : s * k * sw * .9; r.rotation.z = k * (o.hands ? .25 : this.H.h > 1.86 ? .17 : .1); r.fore.rotation.z = 0; r.fore.rotation.x = -.2 - a * 1.15 - (sp < .2 ? Math.sin(this.ph + i) * .02 : 0); });
     if (this.aim > .01) { const r = this.arm[0], q = this.aim, p = o.pitch || 0; r.rotation.x += (-1.52 - p - r.rotation.x) * q; r.rotation.z *= 1 - q; r.fore.rotation.x *= 1 - q; if (this.gk && this.gk !== 'pistolet') { const l = this.arm[1]; l.rotation.x += (-1.35 - p - l.rotation.x) * q; l.rotation.z += (-.62 - l.rotation.z) * q; l.fore.rotation.x *= 1 - q * .6; } }
     if (o.punch) { this.arm[0].rotation.x = -1.5; this.arm[0].fore.rotation.x = -.1; }
     this.torso.rotation.x = a * .13 + (sp < .2 ? Math.sin(this.ph) * .008 : 0); this.B[0].position.y = this.H.hy + (sp > .2 ? Math.abs(c) * .03 * (1 + a) - .012 : Math.sin(this.ph) * .003); this.B[0].rotation.x = 0; this.torso.rotation.y = -s * sw * .16; this.B[0].rotation.y = s * sw * .1; this.head.rotation.set(-a * .1 - this.aim * (o.pitch || 0) * .5, s * sw * .1 + (sp < .2 ? Math.sin(this.ph * .4) * .16 * (1 - this.aim) : 0), 0);
